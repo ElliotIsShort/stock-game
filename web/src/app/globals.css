@@ -1,16 +1,17 @@
 :root {
   --bg: #0e1116;
-  --panel: #161b22;
-  --panel-2: #1f2630;
-  --border: #2d3540;
-  --text: #e6edf3;
-  --muted: #9aa6b2;
-  --accent: #58a6ff;
-  --up: #3fb950;
-  --down: #f85149;
+  --panel: #12161d;
+  --panel-2: #171c25;
+  --border: #232a35;
+  --border-strong: #2e3643;
+  --text: #e8e6df;
+  --muted: #8f97a4;
+  --accent: #f2b233;
+  --up: #2fbf71;
+  --down: #e5484d;
   --warn: #d29922;
   /* Text on solid accent / up / down fills. */
-  --on-accent: #07111f;
+  --on-accent: #1a1305;
   --on-up: #04210c;
   --on-down: #fff;
   --banner-bg: #3a2d0a;
@@ -18,7 +19,9 @@
   --info-bg: #0c2d4d;
   --info-text: #a5d6ff;
   --shadow: rgba(0, 0, 0, .5);
-  --radius: 10px;
+  --radius: 3px;
+  --font-sans: "Archivo", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Martian Mono", ui-monospace, Menlo, Consolas, monospace;
   --tabbar-h: 0px;
   /* Room the fixed bottom tab bar takes up (0 on desktop). Scrolling content reserves this much at its end. */
   --tabbar-space: 0px;
@@ -31,9 +34,10 @@
   --panel: #ffffff;
   --panel-2: #eef1f4;
   --border: #d0d7de;
+  --border-strong: #b6bec7;
   --text: #1f2328;
   --muted: #59636e;
-  --accent: #0969da;
+  --accent: #8f5f00;
   --up: #1a7f37;
   --down: #cf222e;
   --warn: #9a6700;
@@ -57,7 +61,7 @@ html, body {
   min-height: 100dvh;
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-sans);
   font-size: 16px;
   line-height: 1.45;
 }
@@ -604,3 +608,72 @@ a.button-link:hover { text-decoration: none; border-color: var(--muted); }
 .server-picker button { width: 100%; }
 .server-row { padding: .75rem 0; border-top: 1px solid var(--border, rgba(127, 127, 127, .25)); }
 .server-row:first-child { border-top: 0; }
+
+/* ------------------------------------------------------------------
+ * Terminal / order-book look: condensed uppercase display headings,
+ * monospace tabular figures, hairline borders, square corners and an
+ * amber accent. Layered last so it overrides the base rules above.
+ * ------------------------------------------------------------------ */
+::selection { background: var(--accent); color: var(--on-accent); }
+html { scrollbar-color: var(--border-strong) var(--bg); }
+:focus-visible { outline: 1px solid var(--accent); outline-offset: 3px; }
+
+/* Display type: condensed, heavy, uppercase. */
+h1, h2, .brand { font-family: var(--font-sans); font-variation-settings: "wdth" 70; }
+h1 { font-weight: 850; font-size: clamp(1.9rem, 4.2vw, 2.8rem); line-height: .95; text-transform: uppercase; letter-spacing: -.005em; text-wrap: balance; margin-bottom: .5rem; }
+h2 { font-weight: 800; font-size: 1.45rem; line-height: 1; text-transform: uppercase; text-wrap: balance; }
+h3 { font-variation-settings: "wdth" 80; font-weight: 700; }
+.brand { font-weight: 800; font-size: 1.3rem; letter-spacing: .02em; text-transform: uppercase; }
+.modal h2, .recap h2, .alert-panel h2 { font-size: 1.3rem; }
+
+/* Figures: monospace, tabular, slashed zero. */
+.num, .big, .quote dd, .facts dd, .ichart-value, .ichart-head p, .anum, .strip, .account-facts dd,
+.recap-stats dd, .results-place, .gauge-pct, .donut-centre strong, .donut-legend-pct, .trade-move .delta,
+.tape, .ticker-chip, .badge, .bell-count, .pager button, .ichart-tip, .reaction-count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: "tnum", "zero";
+}
+.big { font-size: 1.35rem; font-weight: 600; letter-spacing: -.01em; }
+td.num, .quote dd, .facts dd { font-size: .85rem; }
+.strip { font-size: .72rem; }
+
+/* Small-caps style labels in mono. */
+thead th, .recap-stats dt, .account-label, .stat > .muted:first-child {
+  font-family: var(--font-mono); font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; font-weight: 400;
+}
+thead th { border-bottom-color: var(--border-strong); padding-bottom: .65rem; }
+tbody tr:hover > * { background: var(--panel); }
+tr.me-row { box-shadow: inset 2px 0 0 var(--accent); }
+
+/* Chrome */
+.chrome, .topbar { background: color-mix(in srgb, var(--bg) 94%, transparent); }
+.topnav a { font-size: .9rem; }
+.topnav a[aria-current="page"] { color: var(--text); background: transparent; border-radius: 0; box-shadow: inset 0 -2px 0 var(--accent); }
+.topnav a:hover { background: transparent; }
+
+/* Spec-sheet key/value rows with hairline rules. */
+.quote, .facts { grid-template-columns: auto 1fr; gap: 0 .75rem; }
+.quote dt, .facts dt, .quote dd, .facts dd { padding: .4rem 0; border-bottom: 1px solid var(--border); }
+.quote dt, .facts dt { font-size: .88rem; }
+
+/* Controls: square, hairline, amber primary. */
+input, select, textarea { border-color: var(--border-strong); border-radius: 2px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 1px; border-color: var(--accent); }
+button, a.button-link { border-radius: 2px; border-color: var(--border-strong); font-weight: 600; transition: background .15s, border-color .15s, color .15s; }
+button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, #fff); border-color: color-mix(in srgb, var(--accent) 85%, #fff); }
+button.primary.buy:hover:not(:disabled), button.primary.sell:hover:not(:disabled) { filter: brightness(1.1); }
+.segmented button, .segmented button:first-child, .segmented button:last-child { border-radius: 0; }
+.tabs button[aria-selected="true"] { color: var(--text); }
+
+/* Capsules become square chips. */
+.pill, .badge-chip, .tag-chip, .server-name, .reaction, .bchart-legend button, .diary-new, .account-trigger, .bell-trigger,
+.bell-count, .range-pills, .range-pills .slide-indicator, .range-pills button, .account-theme, .account-theme-option,
+.account-item, .bell-list a, .pager .slide-indicator, .switch, .recap-stats > div, .results-you, .devlog-preview,
+.ichart-plot, .ichart-tip, code, .report-md, .audit pre, .moment-banner, .avatar {
+  border-radius: 2px;
+}
+.badge, .ticker-chip, .switch::after, .diary-dot, .swatch { border-radius: 1px; }
+.badge, .ticker-chip { letter-spacing: .04em; }
+
+@media (prefers-reduced-motion: reduce) { button, a.button-link { transition: none; } }

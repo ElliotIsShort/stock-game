@@ -18,7 +18,7 @@ export default function MarketPage() {
       s,
       change: s.weekOpenPrice > 0 ? s.price / s.weekOpenPrice - 1 : 0,
       held: myHoldings.find((h) => h.stockId === s.id)?.shares ?? 0,
-      idle: playerById.get(s.ownerId)?.isIdle ?? false,
+      idle: s.ownerId ? (playerById.get(s.ownerId)?.isIdle ?? false) : false,
     }));
     const cmp: Record<SortKey, (a: (typeof list)[0], b: (typeof list)[0]) => number> = {
       name: (a, b) => a.s.displayName.localeCompare(b.s.displayName),
@@ -65,7 +65,8 @@ export default function MarketPage() {
                     <Avatar uid={s.id} name={s.displayName} />
                     <span>
                       <Link href={stockHref(s.id)}>{s.displayName}</Link> <span className="ticker-chip">${tickerOf(s.id)}</span>
-                      {s.id === me?.uid && <span className="muted small"> (you)</span>}
+                      {s.ownerId !== null && s.ownerId === me?.uid && <span className="muted small"> (you)</span>}
+                      {s.ownerId === null && <span className="muted small" title="They haven't joined yet"> · unclaimed</span>}
                       {idle && <span className="muted small"> · idle</span>}
                     </span>
                   </span>

@@ -21,6 +21,7 @@ Everyone playing is a tradable stock, named after them. You trade each other wit
 - You buy and sell shares in other people against an automated market maker, not against each other directly. Each stock has a pool of cash and shares; the price is cash ÷ shares.
 - Buying pushes a price up, selling pushes it down. Bigger trades move the price more.
 - You can't trade your own stock. You can hold, buy and sell anyone else's.
+- Some stocks are marked "unclaimed": that person hasn't joined yet. They trade like any other stock. If they join, the stock becomes theirs as it stands.
 - Every stock has a ticker, like $JOE. You get one from your name and can pick your own on your stock page.
 - Every trade pays a small fee into the weekly prize pool.
 - Prices only ever move because people trade. Posts and reactions never move a price. It's up to you whether to act on them.

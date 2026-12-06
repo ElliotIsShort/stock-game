@@ -41,8 +41,11 @@ export const createPost = gameCall(async (req) => {
       // You can only annotate your own trades — which by construction are
       // never trades of your own stock.
       if (tradeDoc.traderId !== uid) throw new HttpsError("permission-denied", "You can only link posts to your own trades.");
-      if (tradeDoc.stockId === uid) throw new HttpsError("permission-denied", "You can't link a post to a trade of your own stock.");
       if (tradeDoc.linkedPostId) throw new HttpsError("already-exists", "That trade already has a post.");
+      const tradedSnap = await tx.get(R.stock(tradeDoc.stockId));
+      if (tradeDoc.stockId === uid || (tradedSnap.data() as Stock | undefined)?.ownerId === uid) {
+        throw new HttpsError("permission-denied", "You can't link a post to a trade of your own stock.");
+      }
       effectiveTag = effectiveTag ?? tradeDoc.stockId;
     }
     if (effectiveTag) {

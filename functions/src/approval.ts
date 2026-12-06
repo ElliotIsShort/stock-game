@@ -1,13 +1,18 @@
 import { HttpsError } from "firebase-functions/v2/https";
 import {
   assignTickers,
+  claimMessage,
   defaultTicker,
+  isUnclaimed,
   listingMessage,
   listingPool,
   listingPrice,
   mean,
   netWorth,
+  parseClaimCode,
   startingCash,
+  type GameConfig,
+  type Holding,
   type Player,
   type Post,
   type Registration,
@@ -45,6 +50,9 @@ export const register = gameCall(async (req) => {
   const uid = req.auth.uid;
   const displayName = reqString(asObject(req.data), "displayName", 30).replace(/\s+/g, " ");
   if (displayName.length < 2) throw new HttpsError("invalid-argument", "Name must be at least 2 characters.");
+  // An invite link's code names an unclaimed stock. It is only a hint for the admin, so a
+  // bad or stale code is dropped quietly (and never reveals whether a stock exists).
+  const claim = await validClaim(optString(asObject(req.data), "claim", 200));
   const now = Date.now();
   await db.runTransaction(async (tx) => {
     const regSnap = await tx.get(globalRefs.registration(uid));
@@ -57,11 +65,52 @@ export const register = gameCall(async (req) => {
       email: req.auth!.token.email ?? null,
       status: "pending",
       createdAt: now,
+      ...(claim ? { claim } : {}),
     };
     tx.set(globalRefs.registration(uid), reg);
   });
   return { ok: true };
 });
+
+/** The unclaimed, listed stock an invite code points at, or null. */
+async function validClaim(code: string | null): Promise<{ serverId: string; stockId: string } | null> {
+  const target = parseClaimCode(code);
+  if (!target) return null;
+  const snap = await refs(target.serverId).stock(target.stockId).get();
+  const stock = snap.data();
+  return stock && stock.listed && isUnclaimed(stock) ? target : null;
+}
+
+/**
+ * Listing price and pool for a new stock in this server: the median of the
+ * listed prices (base price for the first stocks), and a pool sized from the
+ * average net worth of active, non-idle players, plus `newcomerCash` when the
+ * stock comes with a new player.
+ */
+export function sizeListing(world: { players: Player[]; stocks: Stock[]; holdings: Holding[] }, cfg: GameConfig, newcomerCash?: number) {
+  const listed = world.stocks.filter((s) => s.listed);
+  const price = listingPrice(listed.map((s) => s.price), cfg.baseStockPrice);
+  const avgNetWorth = averageNetWorth(world, cfg, newcomerCash);
+  return { price, avgNetWorth, pool: listingPool(avgNetWorth, price, cfg.targetTradeSize, cfg.targetImpact) };
+}
+
+function averageNetWorth(world: { players: Player[]; stocks: Stock[]; holdings: Holding[] }, cfg: GameConfig, newcomerCash?: number): number {
+  const priceMap = new Map(world.stocks.filter((s) => s.listed).map((s) => [s.id, s.price]));
+  const byUid = holdingsByUid(world.holdings);
+  const worths = world.players
+    .filter((p) => p.isActive && !p.isIdle)
+    .map((p) => netWorth(p.cash, byUid.get(p.uid) ?? [], (id) => priceMap.get(id)));
+  if (newcomerCash !== undefined) worths.push(newcomerCash);
+  return mean(worths) ?? cfg.baseStartingCash;
+}
+
+/** A name is taken if a player has it, or a stock nobody has claimed trades under it. */
+export function nameTaken(world: { players: Player[]; stocks: Stock[] }, displayName: string, except?: { uid?: string; stockId?: string }): "player" | "unclaimed" | null {
+  const lower = displayName.toLowerCase();
+  if (world.players.some((p) => p.uid !== except?.uid && p.displayName.toLowerCase() === lower)) return "player";
+  if (world.stocks.some((s) => isUnclaimed(s) && s.id !== except?.stockId && s.displayName.toLowerCase() === lower)) return "unclaimed";
+  return null;
+}
 
 /**
  * Put a user into a server as a new player, inside the caller's transaction:
@@ -72,37 +121,51 @@ export const register = gameCall(async (req) => {
  * entry. Shared by `approvePlayer` and `addPlayerToServer`.
  *
  * Names and tickers only have to be unique within the server.
+ *
+ * With `claimStockId` no stock is created: the player takes over that
+ * unclaimed stock as it stands (price, pool, history, holders, ticker, photo)
+ * and plays under ITS name. Everything else is the same as for any newcomer:
+ * the usual starting cash, and no back-pay of CEO bonus for the time it was
+ * unclaimed.
  */
 async function placePlayer(
   tx: Transaction,
   R: Refs,
-  a: { uid: string; displayName: string; adminId: string; action: string; now: number },
+  a: { uid: string; displayName: string; adminId: string; action: string; now: number; claimStockId?: string | null },
 ) {
-  const { uid, displayName, adminId, now } = a;
+  const { uid, adminId, now } = a;
   const existing = await tx.get(R.player(uid));
   if (existing.exists) throw new HttpsError("already-exists", "Player already exists in that server.");
   const cfg = await readConfig(tx, R);
   const { state, exists: stateExists } = await readState(tx, R, now);
   const world = await readWorld(tx, R);
-  if (world.players.some((p) => p.displayName.toLowerCase() === displayName.toLowerCase())) {
-    throw new HttpsError("already-exists", `The name "${displayName}" is already used in that server.`);
+  const claimed = a.claimStockId ? world.stocks.find((s) => s.id === a.claimStockId) : undefined;
+  if (a.claimStockId) {
+    if (!claimed) throw new HttpsError("not-found", "That stock doesn't exist in that server.");
+    if (!isUnclaimed(claimed)) throw new HttpsError("failed-precondition", `${claimed.displayName} already belongs to a player.`);
+    if (!claimed.listed) throw new HttpsError("failed-precondition", `${claimed.displayName} is delisted.`);
+  }
+  // A claimed stock keeps its name, and the player takes it.
+  const displayName = claimed ? claimed.displayName : a.displayName;
+  // A stock made unclaimed still shares its name with the deactivated player who left it,
+  // so for a claim only players still in the game can hold the name.
+  const rivals = claimed ? { ...world, players: world.players.filter((p) => p.isActive) } : world;
+  const taken = nameTaken(rivals, displayName, { stockId: claimed?.id });
+  if (taken === "player") throw new HttpsError("already-exists", `The name "${displayName}" is already used in that server.`);
+  if (taken === "unclaimed") {
+    throw new HttpsError("already-exists", `"${displayName}" is already listed as an unclaimed stock in that server. Tie them to it instead, or rename one of them.`);
   }
   const cash = startingCash(state.currentWeek, cfg);
-  // Listing price: base price for the first stocks, else median of this server's listed prices.
-  const listed = world.stocks.filter((s) => s.listed);
-  const price = listingPrice(listed.map((s) => s.price), cfg.baseStockPrice);
-  // Average net worth of active, non-idle players in this server, including the newcomer.
-  const priceMap = new Map(listed.map((s) => [s.id, s.price]));
-  const byUid = holdingsByUid(world.holdings);
-  const worths = world.players
-    .filter((p) => p.isActive && !p.isIdle)
-    .map((p) => netWorth(p.cash, byUid.get(p.uid) ?? [], (id) => priceMap.get(id)));
-  worths.push(cash);
-  const avgNetWorth = mean(worths)!;
-  const pool = listingPool(avgNetWorth, price, cfg.targetTradeSize, cfg.targetImpact);
-  // A default ticker from their name, unique in this server; they can change it from their stock page.
   const tickers = assignTickers(world.stocks);
-  const ticker = defaultTicker(displayName, new Set(tickers.values()));
+  // Average net worth of active, non-idle players in this server, including the newcomer.
+  const sized = sizeListing(world, cfg, cash);
+  const avgNetWorth = sized.avgNetWorth;
+  // A claimed stock carries on at its own price and pool; a new one lists at the median with a fresh pool.
+  const price = claimed ? claimed.price : sized.price;
+  const pool = claimed ? { poolCash: claimed.poolCash, poolShares: claimed.poolShares } : sized.pool;
+  // A default ticker from their name, unique in this server; they can change it from their stock page.
+  const ticker = claimed ? tickers.get(claimed.id)! : defaultTicker(displayName, new Set(tickers.values()));
+  const stockId = claimed ? claimed.id : uid;
   const player: Player = {
     uid,
     displayName,
@@ -136,22 +199,29 @@ async function placePlayer(
     ticker,
   };
   tx.set(R.player(uid), player);
-  tx.set(R.stock(uid), stock);
-  backfillTickers(tx, R, world.stocks, tickers);
+  if (claimed) {
+    // Theirs from now on: the ticker cooldown starts clean so they can pick their own straight away.
+    tx.update(R.stock(claimed.id), { ownerId: uid, ticker, tickerChangedAt: FieldValue.delete() });
+  } else {
+    tx.set(R.stock(uid), stock);
+  }
+  backfillTickers(tx, R, world.stocks.filter((s) => s.id !== claimed?.id), tickers);
   // Lookup cache for the client (membership itself is the player doc above).
   tx.set(globalRefs.user(uid), { serverIds: FieldValue.arrayUnion(R.serverId) }, { merge: true });
   // Average net worth also sets Discord's "big trade" threshold until the next close refreshes it.
   if (!stateExists) tx.set(R.state(), { ...state, avgNetWorth });
   else tx.update(R.state(), { avgNetWorth });
-  enqueueDiscord(tx, R, "high", "listing", listingMessage(uid, displayName, ticker, price), now);
+  enqueueDiscord(tx, R, "high", claimed ? "claim" : "listing", (claimed ? claimMessage : listingMessage)(uid, displayName, ticker, price), now);
   const postRef = R.col("posts").doc();
   const post: Post = {
     id: postRef.id,
     authorId: "system",
     authorName: "Market",
-    taggedStockId: uid,
+    taggedStockId: stockId,
     taggedName: displayName,
-    text: `${displayName} has listed as $${ticker} at £${price.toFixed(2)}.`,
+    text: claimed
+      ? `${displayName} has joined the market and taken over $${ticker}, trading at £${price.toFixed(2)}.`
+      : `${displayName} has listed as $${ticker} at £${price.toFixed(2)}.`,
     linkedTradeId: null,
     linkedTradeSummary: null,
     reactions: {},
@@ -163,9 +233,16 @@ async function placePlayer(
   tx.set(postRef, post);
   tx.set(
     auditRef(),
-    auditEntry(adminId, a.action, uid, { displayName, startingCash: cash, listingPrice: price, poolCash: pool.poolCash, ticker }, now, R.serverId),
+    auditEntry(
+      adminId,
+      a.action,
+      uid,
+      { displayName, startingCash: cash, listingPrice: price, poolCash: pool.poolCash, ticker, ...(claimed ? { claimedStockId: claimed.id, registeredName: a.displayName } : {}) },
+      now,
+      R.serverId,
+    ),
   );
-  return { uid, startingCash: cash, listingPrice: price, poolCash: pool.poolCash, poolShares: pool.poolShares };
+  return { uid, stockId, displayName, claimed: Boolean(claimed), startingCash: cash, listingPrice: price, poolCash: pool.poolCash, poolShares: pool.poolShares };
 }
 
 /**
@@ -176,14 +253,16 @@ async function placePlayer(
 export const approvePlayer = gameCall(async (req) => {
   const { uid: adminId, R, data } = await gameCtx(req, { admin: true });
   const uid = reqString(data, "uid", 128);
+  const claimStockId = optString(data, "claimStockId", 128);
   const now = Date.now();
   return db.runTransaction(async (tx) => {
     const regSnap = await tx.get(globalRefs.registration(uid));
     if (!regSnap.exists) throw new HttpsError("not-found", "No registration for that user.");
     const reg = regSnap.data() as Registration;
     if (reg.status !== "pending") throw new HttpsError("failed-precondition", `Registration is ${reg.status}.`);
-    const placed = await placePlayer(tx, R, { uid, displayName: reg.displayName, adminId, action: "approvePlayer", now });
-    tx.update(globalRefs.registration(uid), { status: "approved", decidedAt: now, decidedBy: adminId });
+    const placed = await placePlayer(tx, R, { uid, displayName: reg.displayName, adminId, action: "approvePlayer", now, claimStockId });
+    // The invite hint has done its job.
+    tx.update(globalRefs.registration(uid), { status: "approved", decidedAt: now, decidedBy: adminId, claim: FieldValue.delete() });
     return placed;
   });
 });
@@ -198,6 +277,7 @@ export const addPlayerToServer = gameCall(async (req) => {
   const { uid: adminId, R, data } = await gameCtx(req, { admin: true });
   const uid = reqString(data, "uid", 128);
   const nameArg = optString(data, "displayName", 30);
+  const claimStockId = optString(data, "claimStockId", 128);
   const now = Date.now();
   return db.runTransaction(async (tx) => {
     const regSnap = await tx.get(globalRefs.registration(uid));
@@ -206,7 +286,7 @@ export const addPlayerToServer = gameCall(async (req) => {
     if (reg.status !== "approved") throw new HttpsError("failed-precondition", "Only an already-approved user can be added to another server. Approve pending sign-ups from the approvals list.");
     const displayName = (nameArg ?? reg.displayName).replace(/\s+/g, " ");
     if (displayName.length < 2) throw new HttpsError("invalid-argument", "Name must be at least 2 characters.");
-    return placePlayer(tx, R, { uid, displayName, adminId, action: "addPlayerToServer", now });
+    return placePlayer(tx, R, { uid, displayName, adminId, action: "addPlayerToServer", now, claimStockId });
   });
 });
 

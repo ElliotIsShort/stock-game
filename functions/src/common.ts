@@ -180,6 +180,19 @@ export async function readWorld(tx: Transaction, R: Refs) {
   return { players, stocks, holdings };
 }
 
+/**
+ * One stock, by its id or by the player who owns it. Stocks listed at approval
+ * have `id === ownerId`, but a claimed stock keeps the id it was listed with,
+ * so "this player's stock" is always a lookup by owner. A read: call it before
+ * the transaction's writes.
+ */
+export async function findStock(tx: Transaction, R: Refs, key: { stockId?: string | null; uid?: string | null }): Promise<Stock | null> {
+  if (key.stockId) return (await tx.get(R.stock(key.stockId))).data() ?? null;
+  if (!key.uid) return null;
+  const owned = await tx.get(R.col("stocks").where("ownerId", "==", key.uid).limit(1));
+  return owned.empty ? null : (owned.docs[0].data() as Stock);
+}
+
 export function holdingsByUid(holdings: Holding[]): Map<string, Holding[]> {
   const map = new Map<string, Holding[]>();
   for (const h of holdings) {

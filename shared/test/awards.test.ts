@@ -12,9 +12,9 @@ function inputs(over: Partial<AwardInputs> = {}): AwardInputs {
     nameOf: (uid) => names[uid],
     tickerOf: (id) => id.toUpperCase().repeat(3),
     stocks: [
-      { id: "a", name: "Alice", weekOpenPrice: 50, price: 55 },
-      { id: "b", name: "Bob", weekOpenPrice: 50, price: 30 },
-      { id: "c", name: "Cara", weekOpenPrice: 50, price: 50 },
+      { id: "a", ownerId: "a", name: "Alice", weekOpenPrice: 50, price: 55 },
+      { id: "b", ownerId: "b", name: "Bob", weekOpenPrice: 50, price: 30 },
+      { id: "c", ownerId: "c", name: "Cara", weekOpenPrice: 50, price: 50 },
     ],
     holdings: [
       { uid: "a", stockId: "b", shares: 10, costBasis: 500, holdingSince: now - 20 * DAY, price: 30 },
@@ -40,6 +40,17 @@ describe("weekly awards", () => {
     // Tied on reactions: the earlier post wins.
     expect(awards.mostReacted).toMatchObject({ playerId: "b", postId: "p1" });
     expect(awards.worstTake).toMatchObject({ playerId: "c", postId: "p2", value: 2 });
+  });
+
+  it("only players win: an unclaimed stock can't be Biggest Mover, and a claimed one wins for its owner", () => {
+    const stocks = [
+      // Nobody owns this one, though it moved the most.
+      { id: "ghost", ownerId: null, name: "Dee", weekOpenPrice: 50, price: 200 },
+      // Claimed: the stock's id is not its owner's uid.
+      { id: "listed-earlier", ownerId: "a", name: "Alice", weekOpenPrice: 50, price: 55 },
+    ];
+    const mover = computeAwards(inputs({ stocks, holdings: [], posts: [] })).find((a) => a.key === "biggestMover");
+    expect(mover).toMatchObject({ playerId: "a", name: "Alice", stockId: "listed-earlier" });
   });
 
   it("skips awards nobody qualifies for", () => {

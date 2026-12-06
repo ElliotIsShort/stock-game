@@ -17,7 +17,7 @@ import { useNetWorthPoints } from "@/lib/netWorth";
 import { MarginCallBanner, RaiseCash, useMyMargin } from "@/components/MarginPrompt";
 
 export default function PortfolioPage() {
-  const { me, playerById, myHoldings, myShorts, myAlerts, stockById, holdings, config } = useGame();
+  const { me, playerById, myHoldings, myShorts, myAlerts, stockById, holdings, config, myStock } = useGame();
   const uid = me?.uid ?? null;
   const paths = usePaths();
   // All of my trades, oldest-first cost basis needs the full history (not just recent).
@@ -44,8 +44,7 @@ export default function PortfolioPage() {
 
   if (!me) return <p className="muted">Admins without a player account have no portfolio.</p>;
   const view = playerById.get(me.uid);
-  const myStock = stockById.get(me.uid);
-  const heldByOthers = holdings.filter((h) => h.stockId === me.uid).reduce((a, h) => a + h.shares, 0);
+  const heldByOthers = holdings.filter((h) => h.stockId === myStock?.id).reduce((a, h) => a + h.shares, 0);
   const weekChange = view && me.netWorthWeekStart > 0 ? view.netWorth / me.netWorthWeekStart - 1 : 0;
 
 

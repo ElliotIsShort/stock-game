@@ -34,7 +34,8 @@ export interface AwardInputs {
   now: number;
   nameOf: (uid: string) => string | undefined;
   tickerOf: (stockId: string) => string;
-  stocks: { id: string; name: string; weekOpenPrice: number; price: number }[];
+  /** `ownerId` is the player who wins Biggest Mover; unclaimed stocks (null) can't win. */
+  stocks: { id: string; ownerId: string | null; name: string; weekOpenPrice: number; price: number }[];
   /** Holdings with a known cost basis, marked at current price. */
   holdings: { uid: string; stockId: string; shares: number; costBasis: number; holdingSince: number; price: number }[];
   /** This week's non-system posts. */
@@ -69,13 +70,14 @@ export function computeAwards(inp: AwardInputs): Award[] {
   const awards: Award[] = [];
   const name = (uid: string) => inp.nameOf(uid) ?? "Unknown";
 
+  // Awards go to players only: a stock nobody has claimed can't win.
   const movers = inp.stocks
-    .filter((s) => s.weekOpenPrice > 0 && inp.nameOf(s.id) !== undefined)
+    .flatMap((s) => (s.ownerId && s.weekOpenPrice > 0 && inp.nameOf(s.ownerId) !== undefined ? [{ ...s, ownerId: s.ownerId }] : []))
     .map((s) => ({ s, move: s.price / s.weekOpenPrice - 1 }))
     .filter((m) => Math.abs(m.move) > 1e-6);
   const mover = best(movers, (m) => Math.abs(m.move), () => 0);
   if (mover) {
-    awards.push(make("biggestMover", { playerId: mover.s.id, name: name(mover.s.id), stockId: mover.s.id, value: mover.move, detail: `${pct(mover.move)} ($${inp.tickerOf(mover.s.id)})` }));
+    awards.push(make("biggestMover", { playerId: mover.s.ownerId, name: name(mover.s.ownerId), stockId: mover.s.id, value: mover.move, detail: `${pct(mover.move)} ($${inp.tickerOf(mover.s.id)})` }));
   }
 
   const live = inp.holdings.filter((h) => h.shares * h.price >= MIN_HOLDING_VALUE && inp.nameOf(h.uid) !== undefined);

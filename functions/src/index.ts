@@ -16,3 +16,4 @@ export { setTicker } from "./ticker";
 export { discordDeliver, discordDigest, sendDiscordDigest, testDiscord, setDiscordWebhook, setDiscordId } from "./discord";
 export { createAlert, cancelAlert, markNotificationsRead, checkPriceAlerts } from "./alerts";
 export { onStockTraded } from "./netWorth";
+export { listUnclaimedStock, unclaimStock } from "./unclaimed";

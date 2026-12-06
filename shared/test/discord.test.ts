@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   bigTradeMessage,
+  claimMessage,
+  listingMessage,
+  recordMessage,
   digestMessage,
   escapeUserText,
   rateDecision,
@@ -42,6 +45,29 @@ describe("discord messages", () => {
     expect(body.content).toBe("<@123456789012345678>, Kalen just bought £420.00 of your stock.");
     expect(body.embeds[0].title).toBe("Big buy · $JOE ▲ +12.3%");
     expect(body.embeds[0].description).toContain("> divorce incoming { @joe}");
+  });
+
+  it("rewords messages about an unclaimed stock: same news, nobody pinged", () => {
+    const trade = renderWebhookBody(
+      bigTradeMessage({ kind: "openShort", traderName: "Kalen", ownerId: null, stockName: "Dee Jones", ticker: "DEE", cash: 420, shares: 8.4, priceBefore: 50, priceAfter: 44 }),
+      resolve,
+    );
+    expect(trade.content).toBe("Kalen just opened a £420.00 short on Dee Jones.");
+    expect(trade.allowed_mentions.users).toEqual([]);
+
+    const high = renderWebhookBody(recordMessage(null, "DEE", "high", 80, "Dee Jones"), resolve);
+    expect(high.content).toBe("Dee Jones just hit an all-time high.");
+    expect(high.embeds[0].title).toBe("📈 All-time high · $DEE £80.00");
+    // An owned stock still pings its owner.
+    expect(renderWebhookBody(recordMessage("joe", "JOE", "low", 20), resolve).content).toBe("<@123456789012345678>, your stock just hit an all-time low.");
+
+    const listing = renderWebhookBody(listingMessage(null, "Dee Jones", "DEE", 50), resolve);
+    expect(listing.content).toBe("Dee Jones is now on the market.");
+    expect(listing.embeds[0].description).toContain("They haven't joined yet");
+
+    const claim = renderWebhookBody(claimMessage("joe", "Dee Jones", "DEE", 62.5), resolve);
+    expect(claim.content).toBe("Welcome to the market, <@123456789012345678>! You were already trading as $DEE.");
+    expect(claim.embeds[0].title).toBe("Dee Jones has joined and taken over $DEE");
   });
 
   it("summarises the weekly close with winners, index and awards", () => {

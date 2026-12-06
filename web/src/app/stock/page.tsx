@@ -15,6 +15,7 @@ import { Avatar } from "@/components/Avatar";
 import { PhotoEditor } from "@/components/PhotoEditor";
 import { TickerEditor } from "@/components/TickerEditor";
 import { AlertPanel } from "@/components/AlertPanel";
+import { UnclaimedStockAdmin } from "@/components/admin/UnclaimedStocks";
 import { PlayerProfile } from "@/components/PlayerProfile";
 import { DonutChart } from "@/components/DonutChart";
 import { api, errorMessage } from "@/lib/api";
@@ -36,8 +37,12 @@ function StockView() {
   const params = useSearchParams();
   const router = useServerRouter();
   const id = params.get("id") ?? "";
-  const tab: Tab = params.get("tab") === "player" ? "player" : "stock";
-  const { stockById, holdings, playerById, me, isAdmin, photoOf, tickerOf } = useGame();
+  const { stockOf, holdings, playerById, me, isAdmin, photoOf, tickerOf } = useGame();
+  // `id` is a stock id, or a player's uid (profile links start from the player).
+  const stock = stockOf(id);
+  // A stock nobody has claimed has no player behind it, so no Player tab.
+  const unclaimed = stock ? stock.ownerId === null : false;
+  const tab: Tab = params.get("tab") === "player" && !unclaimed ? "player" : "stock";
   const tabsRef = useRef<HTMLDivElement>(null);
   function selectTab(next: Tab, focus = false) {
     router.replace(next === "player" ? profileHref(id) : stockHref(id), { scroll: false });
@@ -49,7 +54,6 @@ function StockView() {
       selectTab(e.key === "Home" ? "stock" : e.key === "End" ? "player" : tab === "stock" ? "player" : "stock", true);
     }
   }
-  const stock = stockById.get(id);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
   async function removePhoto() {
@@ -78,14 +82,25 @@ function StockView() {
     return pts;
   }, [history.data, stock]);
 
-  if (!stock) return <p className="muted">Stock not found.</p>;
+  if (!stock) {
+    // A player whose stock was made unclaimed still has a profile.
+    const player = playerById.get(id);
+    if (!player) return <p className="muted">Stock not found.</p>;
+    return (
+      <div className="stack">
+        <h1>{player.displayName}</h1>
+        <PlayerProfile uid={player.uid} />
+      </div>
+    );
+  }
+  const isMine = stock.ownerId !== null && stock.ownerId === me?.uid;
 
   const change = stock.weekOpenPrice > 0 ? stock.price / stock.weekOpenPrice - 1 : 0;
   const holders = holdings
     .filter((h) => h.stockId === id && h.shares > 0)
     .sort((a, b) => b.shares - a.shares);
   const heldTotal = holders.reduce((a, h) => a + h.shares, 0);
-  const owner = playerById.get(stock.ownerId);
+  const owner = stock.ownerId ? playerById.get(stock.ownerId) : undefined;
 
   return (
     <div className="stack">
@@ -96,12 +111,13 @@ function StockView() {
             <h1>
               {stock.displayName} <span className="ticker-chip">${tickerOf(stock.id)}</span>
               {owner?.isIdle && <span className="muted small"> · idle</span>}
+              {unclaimed && <span className="muted small" title="They haven't joined yet"> · unclaimed</span>}
               {!stock.listed && <span className="muted small"> · delisted</span>}
             </h1>
             <p className="big">
               {gbp(stock.price)} <span className={changeClass(change)}>{pct(change)} this week</span>
             </p>
-            {isAdmin && stock.id !== me?.uid && photoOf(stock.id) && (
+            {isAdmin && !isMine && !unclaimed && photoOf(stock.id) && (
               <button type="button" className="link danger small" onClick={removePhoto}>Remove photo (admin)</button>
             )}
             {photoError && <p className="error small" role="alert">{photoError}</p>}
@@ -123,6 +139,13 @@ function StockView() {
         </dl>
       </div>
 
+      {unclaimed && (
+        <p className="muted small">
+          {stock.displayName} hasn&apos;t joined yet. Their stock trades like any other, but nobody earns a CEO bonus on it until they do.
+        </p>
+      )}
+
+      {!unclaimed && (
       <div className="tabs" role="tablist" aria-label={`${stock.displayName}`} ref={tabsRef} onKeyDown={onTabKey}>
         {(["stock", "player"] as const).map((t) => (
           <button
@@ -135,14 +158,15 @@ function StockView() {
             tabIndex={tab === t ? 0 : -1}
             onClick={() => selectTab(t)}
           >
-            {t === "stock" ? "Stock" : stock.id === me?.uid ? "You" : "Player"}
+            {t === "stock" ? "Stock" : isMine ? "You" : "Player"}
           </button>
         ))}
       </div>
+      )}
 
-      {tab === "player" ? (
+      {tab === "player" && stock.ownerId ? (
         <div id="panel-player" role="tabpanel" aria-labelledby="tab-player">
-          <PlayerProfile uid={stock.id} />
+          <PlayerProfile uid={stock.ownerId} />
         </div>
       ) : (
       <div id="panel-stock" role="tabpanel" aria-labelledby="tab-stock" className="stack">
@@ -153,11 +177,13 @@ function StockView() {
         <TradePanel stock={stock} />
       </div>
 
-      {stock.listed && stock.ownerId !== me?.uid && <ShortPanel stock={stock} />}
+      {stock.listed && !isMine && <ShortPanel stock={stock} />}
 
       <AlertPanel stock={stock} />
 
-      {stock.id === me?.uid && stock.listed && (
+      {isAdmin && unclaimed && stock.listed && <UnclaimedStockAdmin stock={stock} />}
+
+      {isMine && stock.listed && (
         <section className="card stack">
           <h2>Your stock</h2>
           <TickerEditor stock={stock} />
@@ -198,7 +224,7 @@ function StockView() {
       </section>
 
       <section className="stack">
-        <h2>Talk about {stock.id === me?.uid ? "yourself" : stock.displayName}</h2>
+        <h2>Talk about {isMine ? "yourself" : stock.displayName}</h2>
         <PostComposer defaultTag={stock.id} />
         <Feed stockId={stock.id} pageSize={10} />
       </section>

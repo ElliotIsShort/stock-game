@@ -5,9 +5,13 @@ import { TICKER_MAX_LENGTH, TICKER_MIN_LENGTH, normaliseTicker, validateTicker, 
 import { api, errorMessage } from "@/lib/api";
 import { useGame } from "./GameProvider";
 
-/** Pick your stock's ticker (e.g. Joe Bloggs → JOE or BLG). Uniqueness and the cooldown are enforced server-side. */
+/**
+ * Pick your stock's ticker (e.g. Joe Bloggs → JOE or BLG). Uniqueness and the cooldown are enforced server-side.
+ * An admin editing someone else's stock (an unclaimed one) has no cooldown.
+ */
 export function TickerEditor({ stock }: { stock: Stock }) {
-  const { tickerOf, stocks, config } = useGame();
+  const { tickerOf, stocks, config, me } = useGame();
+  const mine = stock.ownerId !== null && stock.ownerId === me?.uid;
   const current = tickerOf(stock.id);
   const [value, setValue] = useState(current);
   const [busy, setBusy] = useState(false);
@@ -19,7 +23,7 @@ export function TickerEditor({ stock }: { stock: Stock }) {
   const taken = check.ok && next !== current && stocks.some((s) => s.id !== stock.id && tickerOf(s.id) === next);
   const cooldownMs = config.tickerChangeCooldownHours * 3_600_000;
   const waitMs = stock.tickerChangedAt ? stock.tickerChangedAt + cooldownMs - Date.now() : 0;
-  const waiting = waitMs > 0;
+  const waiting = mine && waitMs > 0;
   const invalid = value.length > 0 && !check.ok;
 
   async function submit(e: FormEvent) {
@@ -29,8 +33,8 @@ export function TickerEditor({ stock }: { stock: Stock }) {
     setError(null);
     setDone(null);
     try {
-      const res = await api.setTicker(next);
-      setDone(`You now trade as $${res.ticker}.`);
+      const res = await api.setTicker(next, mine ? undefined : stock.id);
+      setDone(mine ? `You now trade as $${res.ticker}.` : `${stock.displayName} now trades as $${res.ticker}.`);
     } catch (err) {
       setError(errorMessage(err));
     } finally {

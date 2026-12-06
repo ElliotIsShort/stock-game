@@ -19,7 +19,7 @@ export function PostComposer({
   onDone?: () => void;
   compact?: boolean;
 }) {
-  const { stocks, config, me } = useGame();
+  const { stocks, config, me, myStock } = useGame();
   const [text, setText] = useState("");
   const [tag, setTag] = useState(defaultTag ?? "");
   const [busy, setBusy] = useState(false);
@@ -55,7 +55,7 @@ export function PostComposer({
 
   const listed = stocks.filter((s) => s.listed).sort((a, b) => a.displayName.localeCompare(b.displayName));
   const showTagPicker = !linkedTradeId && !defaultTag;
-  const tagName = tag ? (tag === me.uid ? "yourself" : listed.find((s) => s.id === tag)?.displayName) : null;
+  const tagName = tag ? (tag === myStock?.id ? "yourself" : listed.find((s) => s.id === tag)?.displayName) : null;
   const fieldId = `post-${linkedTradeId ?? defaultTag ?? "main"}`;
 
   return (
@@ -83,7 +83,7 @@ export function PostComposer({
           <select id={`${fieldId}-tag`} value={tag} onChange={(e) => setTag(e.target.value)}>
             <option value="">Not about anyone</option>
             {listed.map((s) => (
-              <option key={s.id} value={s.id}>{s.id === me.uid ? `${s.displayName} (me)` : s.displayName}</option>
+              <option key={s.id} value={s.id}>{s.id === myStock?.id ? `${s.displayName} (me)` : s.displayName}</option>
             ))}
           </select>
           {tagName && <span className="tag-chip">This post is about {tagName}</span>}

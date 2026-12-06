@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type ChangeEvent } from "react";
-import { MAX_PHOTO_BYTES, PHOTO_SIZE_PX } from "@fsm/shared";
+import { MAX_PHOTO_BYTES, PHOTO_SIZE_PX, type Stock } from "@fsm/shared";
 import { api, errorMessage } from "@/lib/api";
 import { Avatar } from "./Avatar";
 import { useGame } from "./GameProvider";
@@ -10,7 +10,7 @@ import { useGame } from "./GameProvider";
 const MAX_SOURCE_BYTES = 15 * 1024 * 1024;
 
 /** Centre-crop to a square and resize to PHOTO_SIZE_PX, re-encoding as JPEG to stay under MAX_PHOTO_BYTES. */
-async function toSquareJpeg(file: File): Promise<string> {
+export async function toSquareJpeg(file: File): Promise<string> {
   const bitmap = await createImageBitmap(file);
   const side = Math.min(bitmap.width, bitmap.height);
   const canvas = document.createElement("canvas");
@@ -28,15 +28,20 @@ async function toSquareJpeg(file: File): Promise<string> {
   throw new Error("Couldn't make that photo small enough.");
 }
 
-/** Lets a player set or remove the photo on their own stock. */
-export function PhotoEditor() {
-  const { me, photoOf } = useGame();
+/**
+ * Lets a player set or remove the photo on their own stock. With `stock`, an
+ * admin edits that (unclaimed) stock's photo instead.
+ */
+export function PhotoEditor({ stock }: { stock?: Stock }) {
+  const { me, myStock, photoOf } = useGame();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (!me?.isActive) return null;
-  const hasPhoto = Boolean(photoOf(me.uid));
+  const target = stock ?? myStock;
+  if (!target || (!stock && !me?.isActive)) return null;
+  const hasPhoto = Boolean(photoOf(target.id));
+  const inputId = `stock-photo-${target.id}`;
 
   async function onFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -47,7 +52,7 @@ export function PhotoEditor() {
     if (file.size > MAX_SOURCE_BYTES) return setError("That image is over 15 MB.");
     setBusy(true);
     try {
-      await api.setStockPhoto(await toSquareJpeg(file));
+      await api.setStockPhoto(await toSquareJpeg(file), stock?.id);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -59,7 +64,7 @@ export function PhotoEditor() {
     setBusy(true);
     setError(null);
     try {
-      await api.setStockPhoto(null);
+      await api.setStockPhoto(null, stock?.id);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -69,8 +74,8 @@ export function PhotoEditor() {
 
   return (
     <div className="row wrap photo-editor">
-      <Avatar uid={me.uid} name={me.displayName} size={64} />
-      <input ref={input} type="file" accept="image/*" className="sr-only" id="stock-photo" onChange={onFile} disabled={busy} />
+      <Avatar uid={target.id} name={target.displayName} size={64} />
+      <input ref={input} type="file" accept="image/*" className="sr-only" id={inputId} aria-label={`Photo for ${target.displayName}`} onChange={onFile} disabled={busy} />
       <button type="button" onClick={() => input.current?.click()} disabled={busy}>
         {busy ? "Saving…" : hasPhoto ? "Change photo" : "Add a photo"}
       </button>

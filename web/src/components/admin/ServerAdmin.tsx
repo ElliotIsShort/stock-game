@@ -9,6 +9,7 @@ import { ago, gbp } from "@/lib/format";
 import { useQuery } from "@/lib/hooks";
 import { useAction } from "@/lib/useAction";
 import { useGame } from "../GameProvider";
+import { ClaimPicker, suggestedClaim, useUnclaimedStocks } from "./UnclaimedStocks";
 
 /**
  * Admin-only server tools. This is the only UI that mentions servers, apart
@@ -218,9 +219,11 @@ export function Approvals() {
   const active = useMemo(() => servers.filter((s) => s.status === "active"), [servers]);
   const { serverId } = useGame();
   const [target, setTarget] = useState<Record<string, string>>({});
-  const { busy, run, view } = useAction();
+  const action = useAction();
+  const { view } = action;
   const fallback = active.find((s) => s.slug === serverId)?.slug ?? active[0]?.slug ?? "";
-  const pick = (uid: string) => target[uid] ?? fallback;
+  // Someone who came through an invite link starts on the server of the stock they were invited to.
+  const pick = (r: Registration) => target[r.uid] ?? active.find((s) => s.slug === r.claim?.serverId)?.slug ?? fallback;
   return (
     <section className="card">
       <h2>Pending sign-ups</h2>
@@ -228,54 +231,94 @@ export function Approvals() {
       {pending.data.length === 0 && <p className="muted">No one waiting.</p>}
       {pending.data.length > 0 && active.length === 0 && <p className="error">Create a server first: people are approved into one.</p>}
       <ul className="plain">
-        {pending.data.map((r) => {
-          const chosen = active.find((s) => s.slug === pick(r.uid));
-          return (
-            <li key={r.uid} className="row between wrap">
-              <span>
-                <strong>{r.displayName}</strong> <span className="muted small">{r.email ?? "no email"} · {ago(r.createdAt)}</span>
-              </span>
-              <span className="row wrap">
-                <label className="inline">
-                  <span className="sr-only">Server for {r.displayName}</span>
-                  <select value={pick(r.uid)} onChange={(e) => setTarget({ ...target, [r.uid]: e.target.value })} disabled={active.length === 0}>
-                    {active.map((s) => <option key={s.slug} value={s.slug}>{s.name}</option>)}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  className="primary"
-                  disabled={busy || !chosen}
-                  onClick={() =>
-                    chosen &&
-                    run(async () => {
-                      const res = await api.approvePlayer(r.uid, chosen.slug);
-                      return `Approved ${r.displayName} into ${chosen.name}: ${gbp(res.startingCash)} cash, listed at ${gbp(res.listingPrice)}.`;
-                    })
-                  }
-                >
-                  Approve
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    if (!window.confirm(`Decline ${r.displayName}'s request?`)) return;
-                    run(async () => {
-                      await api.rejectPlayer(r.uid);
-                      return `Declined ${r.displayName}.`;
-                    });
-                  }}
-                >
-                  Decline
-                </button>
-              </span>
-            </li>
-          );
-        })}
+        {pending.data.map((r) => (
+          <ApprovalRow key={r.uid} reg={r} active={active} server={pick(r)} onServer={(slug) => setTarget({ ...target, [r.uid]: slug })} action={action} />
+        ))}
       </ul>
       {view}
     </section>
+  );
+}
+
+/** One pending sign-up: choose the server, and whether they get a new stock or take over an unclaimed one there. */
+function ApprovalRow({
+  reg: r,
+  active,
+  server,
+  onServer,
+  action,
+}: {
+  reg: Registration;
+  active: ServerDoc[];
+  server: string;
+  onServer: (slug: string) => void;
+  action: ReturnType<typeof useAction>;
+}) {
+  const { busy, run } = action;
+  const chosen = active.find((s) => s.slug === server);
+  const unclaimed = useUnclaimedStocks(chosen?.slug);
+  // Until the admin picks, default to the stock this sign-up most likely belongs to (invite link, or a name match).
+  const [picked, setPicked] = useState<{ server: string; stockId: string } | null>(null);
+  const suggestion = chosen ? suggestedClaim(r, chosen.slug, unclaimed) : undefined;
+  const claimId = picked && picked.server === server ? picked.stockId : (suggestion?.id ?? "");
+  const claim = unclaimed.find((s) => s.id === claimId);
+  return (
+    <li className="row between wrap">
+      <span>
+        <strong>{r.displayName}</strong> <span className="muted small">{r.email ?? "no email"} · {ago(r.createdAt)}</span>
+        {suggestion && (
+          <span className="muted small">
+            {" "}· {r.claim?.stockId === suggestion.id ? "used the invite link for" : "name matches unclaimed stock"} {suggestion.displayName} (${suggestion.ticker})
+          </span>
+        )}
+      </span>
+      <span className="row wrap">
+        <label className="inline">
+          <span className="sr-only">Server for {r.displayName}</span>
+          <select value={server} onChange={(e) => onServer(e.target.value)} disabled={active.length === 0}>
+            {active.map((s) => <option key={s.slug} value={s.slug}>{s.name}</option>)}
+          </select>
+        </label>
+        <ClaimPicker unclaimed={unclaimed} value={claim?.id ?? ""} onChange={(stockId) => setPicked({ server, stockId })} label={`Stock for ${r.displayName}`} />
+        <button
+          type="button"
+          className="primary"
+          disabled={busy || !chosen}
+          onClick={() => {
+            if (!chosen) return;
+            if (
+              claim &&
+              !window.confirm(
+                `Tie ${r.displayName} (${r.email ?? "no email"}) to the existing stock ${claim.displayName} ($${claim.ticker})? They take it over at its current price and play as "${claim.displayName}".`,
+              )
+            ) {
+              return;
+            }
+            run(async () => {
+              const res = await api.approvePlayer(r.uid, chosen.slug, claim?.id);
+              return res.claimed
+                ? `Approved ${r.displayName} into ${chosen.name} as ${res.displayName}: ${gbp(res.startingCash)} cash, took over their stock at ${gbp(res.listingPrice)}.`
+                : `Approved ${r.displayName} into ${chosen.name}: ${gbp(res.startingCash)} cash, listed at ${gbp(res.listingPrice)}.`;
+            });
+          }}
+        >
+          Approve
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            if (!window.confirm(`Decline ${r.displayName}'s request?`)) return;
+            run(async () => {
+              await api.rejectPlayer(r.uid);
+              return `Declined ${r.displayName}.`;
+            });
+          }}
+        >
+          Decline
+        </button>
+      </span>
+    </li>
   );
 }
 
@@ -288,7 +331,10 @@ export function AddExistingUser() {
   const [uid, setUid] = useState("");
   const [target, setTarget] = useState("");
   const [name, setName] = useState("");
+  const [claimId, setClaimId] = useState("");
   const { busy, run, view } = useAction();
+  const unclaimed = useUnclaimedStocks(target || null);
+  const claim = unclaimed.find((s) => s.id === claimId);
   useEffect(() => {
     if (!target && active.length) setTarget(active.find((s) => s.slug === serverId)?.slug ?? active[0].slug);
   }, [active, serverId, target]);
@@ -300,7 +346,7 @@ export function AddExistingUser() {
       <h2>Add an existing user to a server</h2>
       <p className="muted small">
         For someone who already plays and should also join another server (for example you, in a second one). They get a fresh player, cash, stock and ticker there,
-        and can use a different display name.
+        and can use a different display name. If that server already has an unclaimed stock for them, tie them to it instead: they take it over and play under its name.
       </p>
       <form
         className="row wrap"
@@ -308,10 +354,13 @@ export function AddExistingUser() {
           e.preventDefault();
           if (!chosen || !server) return;
           run(async () => {
-            const res = await api.addPlayerToServer(chosen.uid, server.slug, name.trim() || undefined);
+            const res = await api.addPlayerToServer(chosen.uid, server.slug, claim ? undefined : name.trim() || undefined, claim?.id);
             setUid("");
             setName("");
-            return `Added ${chosen.displayName} to ${server.name}: ${gbp(res.startingCash)} cash, listed at ${gbp(res.listingPrice)}.`;
+            setClaimId("");
+            return res.claimed
+              ? `Added ${chosen.displayName} to ${server.name} as ${res.displayName}: ${gbp(res.startingCash)} cash, took over their stock at ${gbp(res.listingPrice)}.`
+              : `Added ${chosen.displayName} to ${server.name}: ${gbp(res.startingCash)} cash, listed at ${gbp(res.listingPrice)}.`;
           });
         }}
       >
@@ -330,8 +379,9 @@ export function AddExistingUser() {
         </label>
         <label className="inline">
           Display name there{" "}
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={chosen?.displayName ?? "same as registered"} maxLength={30} />
+          <input value={claim ? claim.displayName : name} onChange={(e) => setName(e.target.value)} placeholder={chosen?.displayName ?? "same as registered"} maxLength={30} disabled={Boolean(claim)} />
         </label>
+        <ClaimPicker unclaimed={unclaimed} value={claim?.id ?? ""} onChange={setClaimId} label="Stock in that server" />
         <button type="submit" className="primary" disabled={busy || !chosen || !server}>Add to server</button>
       </form>
       {view}

@@ -179,16 +179,20 @@ export async function closeWeek(R: Refs, opts: CloseOptions): Promise<CloseResul
     const allowancesPaid = cfg.weeklyAllowance * allowanceOf.size;
 
     // ---------- 3. CEO bonus ----------
+    // Paid to a stock's owner. An unclaimed stock has none, so nothing accrues
+    // for it: whoever claims it later starts from scratch.
+    const stockOfOwner = new Map<string, Stock>();
+    for (const s of stocks.values()) if (s.ownerId) stockOfOwner.set(s.ownerId, s);
     const heldByOthers = new Map<string, number>();
     for (const h of world.holdings) {
-      if (h.uid === h.stockId) continue;
+      if (stocks.get(h.stockId)?.ownerId === h.uid) continue;
       heldByOthers.set(h.stockId, (heldByOthers.get(h.stockId) ?? 0) + h.shares);
     }
     const bonusOf = new Map<string, number>();
     for (const p of earning()) {
-      const stock = stocks.get(p.uid);
+      const stock = stockOfOwner.get(p.uid);
       if (!stock) continue;
-      const bonus = ceoBonus(heldByOthers.get(p.uid) ?? 0, stock.price, cfg.bonusRate);
+      const bonus = ceoBonus(heldByOthers.get(stock.id) ?? 0, stock.price, cfg.bonusRate);
       if (bonus > 0) {
         p.cash += bonus;
         p.totalBonus += bonus;
@@ -338,7 +342,7 @@ export async function closeWeek(R: Refs, opts: CloseOptions): Promise<CloseResul
       now,
       nameOf: (uid) => players.get(uid)?.displayName,
       tickerOf: (id) => tickers.get(id) ?? "",
-      stocks: [...stocks.values()].map((s) => ({ id: s.id, name: s.displayName, weekOpenPrice: s.weekOpenPrice, price: s.price })),
+      stocks: [...stocks.values()].map((s) => ({ id: s.id, ownerId: s.ownerId, name: s.displayName, weekOpenPrice: s.weekOpenPrice, price: s.price })),
       holdings: world.holdings
         .filter((h) => h.shares > 0 && stocks.has(h.stockId))
         .map((h) => ({ uid: h.uid, stockId: h.stockId, shares: h.shares, price: stocks.get(h.stockId)!.price, ...holdingStats(h) })),
@@ -572,8 +576,14 @@ function computeFlags(
   }
 
   // Possible collusion: two players repeatedly trading each other's stock.
+  // Keyed trader > the traded stock's OWNER, so only stocks with a player behind them count.
+  const ownerOf = new Map(stocks.map((s) => [s.id, s.ownerId]));
   const counts = new Map<string, number>();
-  for (const t of trades) counts.set(`${t.traderId}>${t.stockId}`, (counts.get(`${t.traderId}>${t.stockId}`) ?? 0) + 1);
+  for (const t of trades) {
+    const owner = ownerOf.get(t.stockId);
+    if (!owner) continue;
+    counts.set(`${t.traderId}>${owner}`, (counts.get(`${t.traderId}>${owner}`) ?? 0) + 1);
+  }
   const seen = new Set<string>();
   for (const key of counts.keys()) {
     const [a, b] = key.split(">");

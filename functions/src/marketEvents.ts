@@ -57,8 +57,8 @@ export function announceTrade(
       postText: a.postText,
     }), now);
   }
-  if (a.tick.announceHigh) enqueueDiscord(tx, R, "normal", "allTimeHigh", recordMessage(a.stock.ownerId, ticker, "high", a.priceAfter), now);
-  if (a.tick.announceLow) enqueueDiscord(tx, R, "normal", "allTimeLow", recordMessage(a.stock.ownerId, ticker, "low", a.priceAfter), now);
+  if (a.tick.announceHigh) enqueueDiscord(tx, R, "normal", "allTimeHigh", recordMessage(a.stock.ownerId, ticker, "high", a.priceAfter, a.stock.displayName), now);
+  if (a.tick.announceLow) enqueueDiscord(tx, R, "normal", "allTimeLow", recordMessage(a.stock.ownerId, ticker, "low", a.priceAfter, a.stock.displayName), now);
 }
 
 /**

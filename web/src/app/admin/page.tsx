@@ -24,6 +24,7 @@ import {
 } from "@fsm/shared";
 import { useGame, usePaths } from "@/components/GameProvider";
 import { AddExistingUser, Approvals, ServerSelector, ServersPanel } from "@/components/admin/ServerAdmin";
+import { UnclaimedStocks } from "@/components/admin/UnclaimedStocks";
 import { useAction } from "@/lib/useAction";
 import { fb } from "@/lib/firebase";
 import { useDoc, useQuery } from "@/lib/hooks";
@@ -66,6 +67,7 @@ export default function AdminPage() {
       {serverId ? (
         <>
           <Players />
+          <UnclaimedStocks />
           <WeeklyClose />
           <DiscordAdmin />
           <ConfigEditor />
@@ -172,9 +174,20 @@ function DiscordAdmin() {
 
 /** Player roster: last online, idle/bankrupt status, and rename. */
 function Players() {
-  const { players, stockById, tickerOf } = useGame();
+  const { players, stockOf, tickerOf } = useGame();
   const { busy, run, view } = useAction();
   const roster = [...players].sort((a, b) => b.lastActiveAt - a.lastActiveAt);
+
+  function unclaim(stockId: string, name: string) {
+    const typed = window.prompt(
+      `Make ${name}'s stock unclaimed? It stays listed and keeps trading, and ${name} is deactivated (they keep their cash and holdings but can no longer play). Type "${name}" to confirm.`,
+    );
+    if (typed !== name) return;
+    run(async () => {
+      await api.unclaimStock(stockId);
+      return `${name}'s stock is now unclaimed.`;
+    });
+  }
 
   function retick(uid: string, name: string) {
     const current = tickerOf(uid);
@@ -219,9 +232,14 @@ function Players() {
                 </td>
                 <td className="row">
                   <button type="button" className="link small" disabled={busy} onClick={() => rename(p.uid, p.displayName)}>Rename</button>
-                  {stockById.has(p.uid) && (
+                  {stockOf(p.uid) && (
                     <button type="button" className="link small" disabled={busy} onClick={() => retick(p.uid, p.displayName)}>
                       Ticker (${tickerOf(p.uid)})
+                    </button>
+                  )}
+                  {stockOf(p.uid)?.listed && (
+                    <button type="button" className="link small" disabled={busy} onClick={() => unclaim(stockOf(p.uid)!.id, p.displayName)}>
+                      Make unclaimed
                     </button>
                   )}
                 </td>
@@ -586,7 +604,8 @@ function Delist() {
       <h2>Delist a player</h2>
       <p className="muted small">
         Only for someone who wants out entirely. Every holder is paid out at the last price, the stock is removed and the account is
-        deactivated. Idle players don&apos;t need this.
+        deactivated. Idle players don&apos;t need this. To let someone leave but keep their stock trading, use <strong>Make unclaimed</strong> in
+        Players instead.
       </p>
       <div className="row wrap">
         <label className="inline">

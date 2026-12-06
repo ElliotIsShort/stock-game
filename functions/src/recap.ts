@@ -3,6 +3,7 @@ import {
   mergeConfig,
   recapTraders,
   reportWinners,
+  stockOfPlayer,
   type GameState,
   type Holding,
   type Player,
@@ -74,14 +75,15 @@ async function buildRecap(
   week: number,
   stocks: Stock[],
 ): Promise<Recap> {
+  const myStock = stockOfPlayer(stocks, uid);
   const [tradesSnap, reportsSnap, alertsSnap] = await Promise.all([
-    R.col("trades").where("stockId", "==", uid).where("createdAt", ">", since).orderBy("createdAt", "desc").limit(200).get(),
+    // A player whose stock was made unclaimed has none: the query then matches nothing.
+    R.col("trades").where("stockId", "==", myStock?.id ?? uid).where("createdAt", ">", since).orderBy("createdAt", "desc").limit(200).get(),
     R.col("weeklyReports").where("periodEnd", ">", since).get(),
     R.col("alerts").where("uid", "==", uid).where("status", "==", "triggered").get(),
   ]);
   const trades = tradesSnap.docs.map((d) => d.data() as Trade).filter((t) => t.traderId !== uid);
   const reports = reportsSnap.docs.map((d) => d.data() as WeeklyReport).sort((a, b) => a.week - b.week);
-  const myStock = stocks.find((s) => s.id === uid);
   const oldest = trades.at(-1);
   return {
     since,

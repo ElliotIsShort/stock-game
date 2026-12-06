@@ -130,9 +130,14 @@ export interface MarginCall {
 }
 
 export interface Stock {
-  /** Same as ownerId. */
+  /**
+   * The player's uid for stocks listed at approval; a generated id for stocks
+   * an admin listed unclaimed (it never changes, even once claimed). Never
+   * assume it equals `ownerId`: see shared/stocks.ts.
+   */
   id: string;
-  ownerId: string;
+  /** The player this stock belongs to, or null while unclaimed (no account behind it yet). */
+  ownerId: string | null;
   displayName: string;
   price: number;
   poolCash: number;
@@ -323,8 +328,9 @@ export interface NetWorthSeries {
   updatedAt: number;
 }
 
-/** Stored at photos/{uid}. Kept out of stocks/{uid} so price updates don't resend image data. */
+/** Stored at photos/{stockId}. Kept out of the stock doc so price updates don't resend image data. */
 export interface StockPhoto {
+  /** The stock's id (named `uid` from when every stock id was its owner's uid). */
   uid: string;
   dataUrl: string;
   updatedAt: number;
@@ -340,6 +346,8 @@ export interface Registration {
   createdAt: number;
   decidedAt?: number;
   decidedBy?: string;
+  /** They signed up through an unclaimed stock's invite link: a hint for the admin at approval. */
+  claim?: { serverId: string; stockId: string };
 }
 
 export interface AuditEntry {

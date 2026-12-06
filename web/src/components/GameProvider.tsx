@@ -9,6 +9,7 @@ import {
   DEFAULT_CONFIG,
   mergeConfig,
   serverPaths,
+  stockOfPlayer,
   type AppNotification,
   type Landing,
   type PriceAlert,
@@ -65,10 +66,18 @@ export interface GameContextValue {
   myHoldings: Holding[];
   /** The signed-in player's open short positions. */
   myShorts: Short[];
-  /** Stock photo data URL by uid, if they've set one. */
-  photoOf: (uid: string) => string | undefined;
-  /** A stock's ticker (stored, or the legacy default the server would assign). */
-  tickerOf: (stockId: string) => string;
+  /**
+   * A stock by its id, or the stock owned by that player uid. A stock's id is
+   * NOT always its owner's uid (a claimed stock keeps the id it was listed
+   * with), so anything that starts from a player goes through this.
+   */
+  stockOf: (idOrUid: string) => Stock | undefined;
+  /** The signed-in player's own stock, if they have one. */
+  myStock: Stock | undefined;
+  /** Photo data URL for a stock id or a player uid (their stock's photo), if one is set. */
+  photoOf: (idOrUid: string) => string | undefined;
+  /** The ticker of a stock id or of a player's stock (stored, or the legacy default the server would assign). */
+  tickerOf: (idOrUid: string) => string;
   /** Stocks, players, holdings and shorts have all loaded, so net worths and ranks are real. */
   marketReady: boolean;
   /** "While you were away", until dismissed (kept for the browser tab). */
@@ -225,6 +234,7 @@ export function GameProvider({ children, serverId }: { children: ReactNode; serv
     const photoById = new Map(photosQ.data.map((p) => [p.uid, p.dataUrl]));
     const stockById = new Map(stocks.map((s) => [s.id, s]));
     const tickers = assignTickers(stocks);
+    const stockOf = (idOrUid: string) => stockById.get(idOrUid) ?? stockOfPlayer(stocks, idOrUid);
     const byUid = new Map<string, Holding[]>();
     for (const h of holdingsQ.data) byUid.set(h.uid, [...(byUid.get(h.uid) ?? []), h]);
     // Same maths as the server's touch/recap: net worth less open-short liability, then rank.
@@ -255,8 +265,10 @@ export function GameProvider({ children, serverId }: { children: ReactNode; serv
       holdings: holdingsQ.data,
       myHoldings: uid ? (byUid.get(uid) ?? []) : [],
       myShorts: uid ? openShortsQ.data.filter((s) => s.ownerId === uid) : [],
-      photoOf: (id: string) => photoById.get(id),
-      tickerOf: (id: string) => tickers.get(id) ?? "",
+      stockOf,
+      myStock: uid ? stockOfPlayer(stocks, uid) : undefined,
+      photoOf: (id: string) => photoById.get(stockOf(id)?.id ?? id),
+      tickerOf: (id: string) => tickers.get(stockOf(id)?.id ?? id) ?? "",
       marketReady,
       recap,
       dismissRecap,

@@ -157,7 +157,8 @@ export type TradeKind = "buy" | "sell" | "openShort" | "closeShort";
 export function bigTradeMessage(t: {
   kind: TradeKind;
   traderName: string;
-  ownerId: string;
+  /** Null for an unclaimed stock: nobody to tell it's "your stock". */
+  ownerId: string | null;
   stockName: string;
   ticker: string;
   cash: number;
@@ -167,11 +168,13 @@ export function bigTradeMessage(t: {
   postText?: string | null;
 }): DiscordMessage {
   const move = t.priceAfter / t.priceBefore - 1;
+  const whose = t.ownerId ? "your stock" : t.stockName;
+  const whom = t.ownerId ? "you" : t.stockName;
   const phrase = {
-    buy: `just bought ${money(t.cash)} of your stock`,
-    sell: `just sold ${money(t.cash)} of your stock`,
-    openShort: `just opened a ${money(t.cash)} short on you`,
-    closeShort: `just covered a ${money(t.cash)} short on you`,
+    buy: `just bought ${money(t.cash)} of ${whose}`,
+    sell: `just sold ${money(t.cash)} of ${whose}`,
+    openShort: `just opened a ${money(t.cash)} short on ${whom}`,
+    closeShort: `just covered a ${money(t.cash)} short on ${whom}`,
   }[t.kind];
   const label = { buy: "Big buy", sell: "Big sell", openShort: "Big short", closeShort: "Short covered" }[t.kind];
   const verb = { buy: "bought", sell: "sold", openShort: "shorted", closeShort: "bought back" }[t.kind];
@@ -181,18 +184,29 @@ export function bigTradeMessage(t: {
   ];
   if (t.postText) lines.push(`> ${escapeUserText(t.postText)}`);
   return {
-    ping: `${mention(t.ownerId)}, ${t.traderName} ${phrase}.`,
+    ping: t.ownerId ? `${mention(t.ownerId)}, ${t.traderName} ${phrase}.` : `${t.traderName} ${phrase}.`,
     title: `${label} · $${t.ticker} ${signedPct(move)}`,
     description: lines.join("\n"),
     color: t.kind === "buy" || t.kind === "closeShort" ? DISCORD_COLOR.up : DISCORD_COLOR.down,
   };
 }
 
-export function listingMessage(uid: string, name: string, ticker: string, price: number): DiscordMessage {
+/** `uid` is null for an unclaimed stock (listed for someone who hasn't joined). */
+export function listingMessage(uid: string | null, name: string, ticker: string, price: number): DiscordMessage {
   return {
-    ping: `Welcome to the market, ${mention(uid)}!`,
+    ping: uid ? `Welcome to the market, ${mention(uid)}!` : `${name} is now on the market.`,
     title: `New listing: ${name} ($${ticker})`,
-    description: `Listed at ${money(price)}. Get in early.`,
+    description: uid ? `Listed at ${money(price)}. Get in early.` : `Listed at ${money(price)}. They haven't joined yet. Get in early.`,
+    color: DISCORD_COLOR.info,
+  };
+}
+
+/** A new player took over the unclaimed stock that was already trading under their name. */
+export function claimMessage(uid: string, name: string, ticker: string, price: number): DiscordMessage {
+  return {
+    ping: `Welcome to the market, ${mention(uid)}! You were already trading as $${ticker}.`,
+    title: `${name} has joined and taken over $${ticker}`,
+    description: `Trading at ${money(price)}.`,
     color: DISCORD_COLOR.info,
   };
 }
@@ -249,9 +263,10 @@ export function closeTimeMessage(week: number, when: string, was: string): Disco
   };
 }
 
-export function recordMessage(ownerId: string, ticker: string, kind: "high" | "low", price: number): DiscordMessage {
+/** `ownerId` is null for an unclaimed stock: the same news, addressed to nobody (`stockName` names it). */
+export function recordMessage(ownerId: string | null, ticker: string, kind: "high" | "low", price: number, stockName?: string): DiscordMessage {
   return {
-    ping: `${mention(ownerId)}, your stock just hit an all-time ${kind}.`,
+    ping: ownerId ? `${mention(ownerId)}, your stock just hit an all-time ${kind}.` : `${stockName ?? `$${ticker}`} just hit an all-time ${kind}.`,
     title: `${kind === "high" ? "📈 All-time high" : "📉 All-time low"} · $${ticker} ${money(price)}`,
     color: kind === "high" ? DISCORD_COLOR.up : DISCORD_COLOR.down,
   };

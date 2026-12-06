@@ -77,7 +77,7 @@ function world(memberships: string[], opts: { requested?: string; isAdmin?: bool
     config: DEFAULT_CONFIG,
     state: { currentWeek: 3, prizePool: 12.5, weekFees: 0, weekStartedAt: now, lastCloseAt: null, closesAt: now + 86_400_000 },
     stocks: [bobStock], stockById: new Map([["bob", bobStock]]), players: [meView], playerById: new Map([["me", meView]]),
-    holdings: [], myHoldings: [], myShorts: [], photoOf: () => undefined, tickerOf: (id) => (id === "bob" ? "BOB" : "ALI"), marketReady: true,
+    holdings: [], myHoldings: [], myShorts: [], stockOf: (id) => (id === "bob" ? bobStock : undefined), myStock: undefined, photoOf: () => undefined, tickerOf: (id) => (id === "bob" ? "BOB" : "ALI"), marketReady: true,
     recap: null, dismissRecap: () => undefined, previousSession: null, sessionKnown: true, notifications: [], myAlerts: [],
     serverId, server: serverId ? serverDoc(serverId, serverId === A ? SERVER_NAME : OTHER_NAME) : null, paths: serverId ? serverPaths(serverId) : null,
     showServerUi, memberships, landing, switchServer: () => undefined, maintenance: false,

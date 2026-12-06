@@ -1,6 +1,6 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { mergeConfig, validateConfigPatch, type Holding, type Player, type Post, type Stock } from "@fsm/shared";
-import { gameCall, gameCtx, asObject, auditEntry, auditRef, db, readState, reqNumber, reqString, requireAdmin } from "./common";
+import { gameCall, gameCtx, asObject, auditEntry, auditRef, db, findStock, optString, readState, reqNumber, requireAdmin } from "./common";
 import { closeWeek } from "./weeklyClose";
 
 /** Admin: edit config/global. Unknown keys and out-of-range values are rejected. */
@@ -26,20 +26,26 @@ export const updateConfig = gameCall(async (req) => {
 /**
  * Admin: delist a player who wants out (§5). Holders are paid out at the
  * last price, the stock is removed from trading, and the account is deactivated.
+ * Pass `stockId` instead of `uid` to delist an unclaimed stock (same payout;
+ * there is no account to deactivate).
  */
 export const delistPlayer = gameCall(async (req) => {
   const { uid: adminId, serverId, R, data } = await gameCtx(req, { admin: true });
-  const uid = reqString(data, "uid", 128);
+  const uid = optString(data, "uid", 128);
+  const stockIdArg = optString(data, "stockId", 128);
+  if (!uid && !stockIdArg) throw new HttpsError("invalid-argument", "uid must be a non-empty string.");
   const now = Date.now();
   return db.runTransaction(async (tx) => {
     const { state } = await readState(tx, R, now);
-    const [stockSnap, playerSnap, holdersSnap] = await Promise.all([
-      tx.get(R.stock(uid)),
-      tx.get(R.player(uid)),
-      tx.get(R.col("holdings").where("stockId", "==", uid)),
+    const stock = await findStock(tx, R, { stockId: stockIdArg, uid });
+    if (!stock) throw new HttpsError("not-found", stockIdArg ? "Stock not found." : "Player not found.");
+    const stockId = stock.id;
+    const ownerId = stock.ownerId;
+    const [playerSnap, holdersSnap] = await Promise.all([
+      ownerId ? tx.get(R.player(ownerId)) : null,
+      tx.get(R.col("holdings").where("stockId", "==", stockId)),
     ]);
-    if (!stockSnap.exists || !playerSnap.exists) throw new HttpsError("not-found", "Player not found.");
-    const stock = stockSnap.data() as Stock;
+    if (ownerId && !playerSnap?.exists) throw new HttpsError("not-found", "Player not found.");
     if (!stock.listed) throw new HttpsError("failed-precondition", "Already delisted.");
     const holders = holdersSnap.docs.map((d) => d.data() as Holding);
     const holderSnaps = await Promise.all(holders.map((h) => tx.get(R.player(h.uid))));
@@ -52,18 +58,18 @@ export const delistPlayer = gameCall(async (req) => {
         tx.update(s.ref, { cash: (s.data() as Player).cash + cash });
         payouts.push({ uid: h.uid, shares: h.shares, cash });
       }
-      tx.delete(R.holding(h.uid, uid));
+      tx.delete(R.holding(h.uid, stockId));
     });
 
-    tx.update(R.stock(uid), { listed: false, delistedAt: now });
-    tx.update(R.player(uid), { isActive: false });
+    tx.update(R.stock(stockId), { listed: false, delistedAt: now });
+    if (ownerId) tx.update(R.player(ownerId), { isActive: false });
 
     const postRef = R.col("posts").doc();
     const post: Post = {
       id: postRef.id,
       authorId: "system",
       authorName: "Market",
-      taggedStockId: uid,
+      taggedStockId: stockId,
       taggedName: stock.displayName,
       text: `${stock.displayName} has been delisted. ${payouts.length} holder(s) were paid out at £${stock.price.toFixed(2)} per share.`,
       linkedTradeId: null,
@@ -75,7 +81,7 @@ export const delistPlayer = gameCall(async (req) => {
       createdAt: now,
     };
     tx.set(postRef, post);
-    tx.set(auditRef(), auditEntry(adminId, "delistPlayer", uid, { displayName: stock.displayName, price: stock.price, payouts }, now, serverId));
+    tx.set(auditRef(), auditEntry(adminId, "delistPlayer", ownerId ?? stockId, { displayName: stock.displayName, stockId, unclaimed: !ownerId, price: stock.price, payouts }, now, serverId));
     return { payouts };
   });
 });

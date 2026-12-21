@@ -14,7 +14,10 @@ const config = {
 
 const useEmulators = process.env.NEXT_PUBLIC_USE_EMULATORS === "true";
 
-export const firebaseConfigured = Boolean(config.projectId && (config.apiKey || useEmulators));
+// Demo builds (PR previews) swap the Firebase SDK for in-memory fakes, so need no config.
+const demo = process.env.NEXT_PUBLIC_DEMO === "true";
+
+export const firebaseConfigured = demo || Boolean(config.projectId && (config.apiKey || useEmulators));
 
 interface Clients {
   app: FirebaseApp;

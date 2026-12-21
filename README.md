@@ -10,7 +10,7 @@ Every player is a tradable stock. Players trade each other with play money again
 | `functions/` | Firebase Cloud Functions. Every balance change (register/approve, trade, posts, reactions, weekly close, delist, config) runs here. Bundled with esbuild so `shared/` is inlined |
 | `web/` | Next.js static export for GitHub Pages. Reads Firestore live; writes only through callable functions |
 | `firestore.rules` | Clients can read game data but never write anything. Only the Admin SDK (functions) writes |
-| `.github/workflows/` | Tests, then a Pages deploy on push to `main` |
+| `.github/workflows/` | Tests, then a Pages deploy on push to `main`; a demo preview site for every PR (`docs/PR_PREVIEWS.md`) |
 
 ### Firestore collections
 The owner can run several independent games ("servers"), one per friend group. Nothing crosses between them. Each game's data lives under `servers/{code}` (a random 6-digit code that is also the document id):
@@ -67,7 +67,7 @@ GitHub Actions runs typecheck + both suites on every push and pull request. A pu
 3. (No cron secret any more: the weekly close runs from the `closeScheduler` function.)
 4. `npm run deploy:backend` runs the tests, then deploys functions, rules and indexes. Region is `europe-west2`; change `REGION` in `functions/src/common.ts` and `NEXT_PUBLIC_FUNCTIONS_REGION` together.
 5. Create `admins/<your uid>` in the Firestore console.
-6. GitHub repo → Settings → Pages → Source: **GitHub Actions**. Add repository **variables** `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID`, `NEXT_PUBLIC_FUNCTIONS_REGION`. Push to `main`.
+6. GitHub repo → Settings → Pages → Source: **Deploy from a branch**, `gh-pages` / root (the deploy workflow creates the branch). Add repository **variables** `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID`, `NEXT_PUBLIC_FUNCTIONS_REGION`. Push to `main`.
 7. In Firebase Auth → Settings → Authorized domains, add the domain the site is served from (`stonker.net`, and/or `<user>.github.io`). Password reset links need it too.
 8. The weekly close is automatic: `closeScheduler` (a Cloud Scheduler job, every minute) closes the week within a minute of `meta/state.closesAt` and moves it on 7 days. Set the time under Admin → Weekly close (it starts as the next Sunday 20:00 UTC). Admins can also close by hand there; closing early leaves the scheduled time alone. The old GitHub Actions cron is gone, so the `WEEKLY_CLOSE_URL` and `CRON_SECRET` repository secrets are no longer needed: delete them (GitHub → Settings → Secrets and variables → Actions), and optionally the `CRON_SECRET` Functions secret (`npx firebase functions:secrets:destroy CRON_SECRET`).
 9. Discord (optional), see below.

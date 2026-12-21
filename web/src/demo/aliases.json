@@ -1,0 +1,14 @@
+{
+  "//": "Demo builds swap these modules for in-memory fakes (paths relative to web/). Used by next.config.ts and vitest.demo.config.mts.",
+  "firebase/app": "./src/demo/fake/app.ts",
+  "firebase/auth": "./src/demo/fake/auth.ts",
+  "firebase/firestore": "./src/demo/fake/client-firestore.ts",
+  "firebase/functions": "./src/demo/fake/client-functions.ts",
+  "firebase-admin/app": "./src/demo/fake/admin-app.ts",
+  "firebase-admin/firestore": "./src/demo/fake/admin-firestore.ts",
+  "firebase-functions": "./src/demo/fake/functions-root.ts",
+  "firebase-functions/v2": "./src/demo/fake/functions-root.ts",
+  "firebase-functions/v2/https": "./src/demo/fake/functions-https.ts",
+  "firebase-functions/v2/firestore": "./src/demo/fake/functions-firestore.ts",
+  "firebase-functions/v2/scheduler": "./src/demo/fake/functions-scheduler.ts"
+}

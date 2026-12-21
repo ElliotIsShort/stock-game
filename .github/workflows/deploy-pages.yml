@@ -8,8 +8,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages-${{ github.ref }}
@@ -70,23 +68,3 @@ jobs:
           clean: true
           clean-exclude: pr-preview/
           commit-message: Deploy ${{ github.sha }}
-      # Kept during the switch-over so the live site keeps updating while
-      # Settings → Pages → Source is still "GitHub Actions".
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: web/out
-
-  # Transitional: only does anything while Pages' source is "GitHub Actions".
-  # Once the source is switched to the gh-pages branch this step fails, which
-  # is harmless (continue-on-error); it is removed in the follow-up PR.
-  deploy:
-    needs: build
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4

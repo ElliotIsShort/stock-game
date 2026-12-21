@@ -44,3 +44,4 @@ jobs:
           source-dir: web/out
           preview-branch: gh-pages
           umbrella-dir: pr-preview
+          pages-base-url: stonker.net

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense, type ReactNode } from "react";
 import { ClientEffects } from "@/components/ClientEffects";
+import { DemoBarSlot } from "@/components/DemoBarSlot";
 import { GameRoot } from "@/components/GameRoot";
 import { ServerProvider } from "@/components/ServerProvider";
 import { THEME_BOOT_SCRIPT } from "@/lib/prefs";
@@ -34,6 +35,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
       <body>
+        <DemoBarSlot />
         <ClientEffects />
         {/* useSearchParams (the ?s= server) needs a Suspense boundary in a static export. */}
         <Suspense fallback={<main className="page"><p className="muted">Loading…</p></main>}>

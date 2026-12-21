@@ -701,3 +701,15 @@ A stock can exist for someone with no account. `Stock.ownerId` is null while unc
 - **Invite links.** `…/?claim=<serverId>-<stockId>` (copied from the admin UI). `ClientEffects` stashes the code in sessionStorage (`lib/claim.ts`), `register` validates it (unclaimed + listed, else silently dropped) and stores `registration.claim`. A hint only: approval decides.
 - **Leaving.** Nothing is automatic. Admin → Players → **Make unclaimed** (`unclaimStock`) keeps the stock trading without its player, who is deactivated; **Delist** is still the "remove the stock and pay holders out" option. A stock made unclaimed can be claimed by a later sign-up (for a claim, only *active* players block the name, since the departed player still carries it). The departed player cannot be re-attached (their player doc still exists).
 - **Web.** `/stock?id=` accepts a stock id or a player uid; a player with no stock gets their profile alone. Unclaimed stocks show "· unclaimed" on the market and stock page.
+
+---
+
+## 13. PR previews (demo mode)
+
+Every PR gets a demo build at `stonker.net/pr-preview/pr-<n>/`: the real web app
+and the **real Cloud Functions code** running in the browser against an
+in-memory Firestore (`web/src/demo/`), with a seeded fake game and a persona
+switcher. Enabled by `NEXT_PUBLIC_DEMO=true`, which swaps the Firebase modules
+for fakes at build time; a normal build contains none of it. Pages serves the
+`gh-pages` branch: production at the root, previews under `pr-preview/`. Full
+details, and when a feature needs seed data: `docs/PR_PREVIEWS.md`.

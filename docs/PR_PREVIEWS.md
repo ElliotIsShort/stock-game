@@ -1,0 +1,75 @@
+# PR previews (demo mode)
+
+Every pull request gets a **demo build** of the site at
+`https://stonker.net/pr-preview/pr-<number>/`, linked in a comment on the PR.
+It runs on fake data, entirely in the browser: no Firebase, no real players,
+nothing it can break. The preview is deleted when the PR is merged or closed.
+
+## How to use a preview
+
+- An orange bar on every page says **DEMO · PR #N**.
+- **Persona picker:** sign in as Elliot (admin) or one of seven players. Any
+  password also works on the normal sign-in form for `<name>@example.com`, and
+  "Create account" makes a new demo user (approve them as the admin).
+- **▶ Activity:** other players make a random trade every few seconds, so live
+  things (ticker, charts, feed) move.
+- **Reset:** throws your changes away and rebuilds the fake game. The world is
+  kept in this browser's localStorage between visits otherwise.
+
+The fake game is two servers ("DYF" with 8 players, "Work lot" with 3), about
+3½ weeks of trades, posts, reactions and shorts, and three closed weeks with
+reports and awards. It is built on first load (well under a second).
+
+## How it works
+
+The demo build (`NEXT_PUBLIC_DEMO=true`) swaps modules at build time
+(`web/src/demo/aliases.json`, applied in `web/next.config.ts`):
+
+| Real module | Demo stand-in (`web/src/demo/fake/`) |
+|---|---|
+| `firebase/app`, `firebase/auth`, `firebase/firestore`, `firebase/functions` | `app.ts`, `auth.ts`, `client-firestore.ts`, `client-functions.ts` |
+| `firebase-admin/app`, `firebase-admin/firestore` | `admin-app.ts`, `admin-firestore.ts` |
+| `firebase-functions`, `/v2`, `/v2/https`, `/v2/firestore`, `/v2/scheduler` | `functions-root.ts`, `functions-https.ts`, `functions-firestore.ts`, `functions-scheduler.ts` |
+
+- `web/src/demo/store.ts` is an in-memory Firestore (documents, queries,
+  transactions with conflict retry, batches, field values, live listeners,
+  document triggers), saved to localStorage.
+- `web/src/demo/backend.ts` bundles **the real Cloud Functions code**
+  (`functions/src/index.ts`) into the page. A callable from the web app runs the
+  real handler against the store, and Firestore triggers (`onStockTraded`,
+  `checkPriceAlerts`, `discordDeliver`) fire on its writes. Schedules don't run.
+  Discord never posts: the demo has no webhook.
+- `web/src/demo/seed.ts` builds the fake game by *playing* it through those
+  callables with a simulated clock.
+- `web/src/demo/DemoBar.tsx` is the orange bar (loaded via
+  `components/DemoBarSlot.tsx`, which compiles to nothing in a normal build).
+
+So **new features normally work in the preview with no extra code**: if the
+change is in `functions/`, `shared/` or `web/`, the preview runs it. Add to
+`seed.ts` only when a feature needs data to be visible (e.g. a new document type).
+
+The demo uses no Firestore security rules, so it doesn't show what a player
+*can't* read. `npm run test:unit` runs `web/src/demo/demo.test.ts`, which seeds
+the demo through the real functions, so a backend change that breaks the demo
+fails CI.
+
+## Hosting
+
+Pages serves the `gh-pages` branch (Settings → Pages → Deploy from a branch).
+
+- `.github/workflows/deploy-pages.yml` (push to `main`): tests, builds the real
+  site, publishes it to the root of `gh-pages` with `CNAME`, leaving
+  `pr-preview/` alone.
+- `.github/workflows/preview.yml` (pull requests): builds the demo with
+  `NEXT_PUBLIC_BASE_PATH=/pr-preview/pr-N` and publishes it with
+  `rossjrw/pr-preview-action`, which comments and cleans up.
+
+Previews share the live site's origin, so the live service worker ignores
+`/pr-preview/`, demo builds don't register one, and demo storage keys start
+with `demo:`.
+
+## Running the demo locally
+
+```
+NEXT_PUBLIC_DEMO=true npm run dev -w web
+```

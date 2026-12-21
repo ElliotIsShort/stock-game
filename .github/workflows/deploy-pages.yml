@@ -38,6 +38,8 @@ jobs:
     needs: test
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the built site to the gh-pages branch
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -56,14 +58,32 @@ jobs:
           NEXT_PUBLIC_FIREBASE_APP_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_APP_ID }}
           NEXT_PUBLIC_FUNCTIONS_REGION: ${{ vars.NEXT_PUBLIC_FUNCTIONS_REGION }}
       - run: touch web/out/.nojekyll
+      # Pages reads the custom domain from this file when serving from a branch.
+      - run: echo "stonker.net" > web/out/CNAME
+      # Publish to the root of the gh-pages branch. PR previews live under
+      # pr-preview/ on the same branch, so a production deploy must never delete them.
+      - name: Publish to gh-pages branch
+        uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          folder: web/out
+          branch: gh-pages
+          clean: true
+          clean-exclude: pr-preview/
+          commit-message: Deploy ${{ github.sha }}
+      # Kept during the switch-over so the live site keeps updating while
+      # Settings → Pages → Source is still "GitHub Actions".
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/out
 
+  # Transitional: only does anything while Pages' source is "GitHub Actions".
+  # Once the source is switched to the gh-pages branch this step fails, which
+  # is harmless (continue-on-error); it is removed in the follow-up PR.
   deploy:
     needs: build
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    continue-on-error: true
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

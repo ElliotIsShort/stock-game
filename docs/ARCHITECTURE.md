@@ -724,3 +724,10 @@ changed since the `backend-deployed` tag; gated by the `production` environment'
 required reviewer; uses the `FIREBASE_DEPLOY_KEY` environment secret) → website
 to `gh-pages`. The website waits for the backend. Setup and recovery:
 `docs/DEPLOYING.md`.
+
+---
+
+## 15. Planned: Big Screen Mode
+
+Designed, not built: an admin-run party mode with a live price graph on a TV
+and one-tap "quick trades" on phones. Spec: `docs/BIG_SCREEN_MODE.md`.

@@ -62,6 +62,8 @@ GitHub Actions runs typecheck + both suites on every push and pull request. A pu
 
 ## Deploying
 
+Merging to `main` deploys everything: the website automatically, and the backend (functions, Firestore rules and indexes) after your approval in GitHub. See **docs/DEPLOYING.md**. The steps below are the first-time Firebase setup.
+
 1. Create a Firebase project, enable **Authentication** (Email/Password and Google), **Firestore**, and upgrade to the **Blaze** plan (needed for Cloud Functions). Set a billing budget alert (see [Costs](#costs)).
 2. `cp .firebaserc.example .firebaserc` and set your project id.
 3. (No cron secret any more: the weekly close runs from the `closeScheduler` function.)

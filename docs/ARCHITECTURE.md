@@ -713,3 +713,14 @@ switcher. Enabled by `NEXT_PUBLIC_DEMO=true`, which swaps the Firebase modules
 for fakes at build time; a normal build contains none of it. Pages serves the
 `gh-pages` branch: production at the root, previews under `pr-preview/`. Full
 details, and when a feature needs seed data: `docs/PR_PREVIEWS.md`.
+
+---
+
+## 14. Deploys
+
+Merging to `main` runs **Deploy** (`.github/workflows/deploy-pages.yml`): tests →
+backend (only if `functions/`, `shared/`, rules, indexes or `firebase.json`
+changed since the `backend-deployed` tag; gated by the `production` environment's
+required reviewer; uses the `FIREBASE_DEPLOY_KEY` environment secret) → website
+to `gh-pages`. The website waits for the backend. Setup and recovery:
+`docs/DEPLOYING.md`.

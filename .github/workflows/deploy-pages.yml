@@ -1,4 +1,10 @@
-name: Deploy web to GitHub Pages
+name: Deploy
+
+# Pull requests: typecheck + tests only.
+# Push to main: tests → backend (functions + Firestore rules/indexes, only when
+# they changed, and only after Elliot approves in the "production" environment)
+# → website to the gh-pages branch. The website waits for the backend so the two
+# never go live out of step. See docs/DEPLOYING.md.
 
 on:
   push:
@@ -10,8 +16,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: pages-${{ github.ref }}
-  cancel-in-progress: true
+  group: deploy-${{ github.ref }}
+  # Never cancel a deploy on main halfway; PR runs can be replaced.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -32,9 +39,82 @@ jobs:
       - run: npm run test:unit
       - run: npm run test:integration
 
-  build:
+  # Has the backend changed since it was last deployed? Compared against the
+  # backend-deployed tag (not just this push), so a cancelled or rejected
+  # deploy is picked up by the next run instead of being lost.
+  backend-changes:
     needs: test
     if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        run: |
+          paths="functions shared firestore.rules firestore.indexes.json firebase.json"
+          if ! git rev-parse -q --verify refs/tags/backend-deployed >/dev/null; then
+            echo "No backend-deployed tag yet: deploying."
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet backend-deployed HEAD -- $paths; then
+            echo "Backend unchanged since $(git rev-parse --short backend-deployed)."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Backend changed since $(git rev-parse --short backend-deployed):"
+            git diff --stat backend-deployed HEAD -- $paths
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  backend:
+    needs: backend-changes
+    if: needs.backend-changes.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    # Waits for Elliot's approval (Settings → Environments → production →
+    # Required reviewers). FIREBASE_DEPLOY_KEY is an environment secret, so only
+    # this approved job can read it.
+    environment: production
+    permissions:
+      contents: write # move the backend-deployed tag
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Deploy functions and Firestore rules/indexes
+        env:
+          FIREBASE_DEPLOY_KEY: ${{ secrets.FIREBASE_DEPLOY_KEY }}
+        run: |
+          if [ -z "$FIREBASE_DEPLOY_KEY" ]; then
+            echo "::error::FIREBASE_DEPLOY_KEY is not set in the production environment."
+            exit 1
+          fi
+          key="$RUNNER_TEMP/firebase-deploy-key.json"
+          printf '%s' "$FIREBASE_DEPLOY_KEY" > "$key"
+          export GOOGLE_APPLICATION_CREDENTIALS="$key"
+          set +e
+          npx firebase deploy --only functions,firestore --project default --non-interactive --force 2>&1 | tee "$RUNNER_TEMP/deploy.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          rm -f "$key"
+          # firebase deploy has been known to exit 0 after permission errors: check the output too.
+          if [ "$status" -ne 0 ] || grep -qiE "^Error:|permission denied|PERMISSION_DENIED|Missing permissions" "$RUNNER_TEMP/deploy.log"; then
+            echo "::error::Backend deploy failed. If it names a missing permission or role, add that role to the github-deploy service account."
+            exit 1
+          fi
+      - name: Record the deployed backend
+        run: |
+          git tag -f backend-deployed "$GITHUB_SHA"
+          git push -f origin refs/tags/backend-deployed
+
+  build:
+    needs: [test, backend-changes, backend]
+    # Runs when the backend deployed or had nothing to deploy; never after a
+    # failed or rejected backend deploy.
+    if: always() && github.event_name != 'pull_request' && needs.test.result == 'success' && needs.backend-changes.result == 'success' && (needs.backend.result == 'success' || needs.backend.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: write # push the built site to the gh-pages branch

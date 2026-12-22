@@ -5,7 +5,7 @@
  * - Everything cross-origin (Firestore, Cloud Functions, Google sign-in) is left alone.
  * Bump VERSION to drop old caches.
  */
-const VERSION = "v2";
+const VERSION = "v3";
 const CACHE = `stonker-${VERSION}`;
 const SCOPE = new URL(self.registration.scope).pathname;
 
@@ -45,6 +45,8 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || !url.pathname.startsWith(SCOPE)) return;
+  // PR preview sites (demo builds) share this origin: never cache or serve them.
+  if (url.pathname.startsWith(`${SCOPE}pr-preview/`)) return;
   if (url.pathname.includes("/_next/static/")) {
     event.respondWith(cacheFirst(request));
   } else if (request.mode === "navigate" || url.pathname.endsWith(".webmanifest") || url.pathname.includes("/icons/")) {

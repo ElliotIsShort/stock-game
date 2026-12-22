@@ -25,6 +25,9 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@demo-bar": [
+        "./src/demo/DemoBar.tsx"
       ]
     }
   },

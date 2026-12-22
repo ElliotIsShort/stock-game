@@ -38,6 +38,10 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:unit
       - run: npm run test:integration
+      # Catch a website that won't build before it's merged (PR previews build
+      # the demo variant, not this one).
+      - name: Build website
+        run: npm run build -w web
 
   # Has the backend changed since it was last deployed? Compared against the
   # backend-deployed tag (not just this push), so a cancelled or rejected

@@ -2,10 +2,11 @@
 
 import dynamic from "next/dynamic";
 
-// Only demo builds (PR previews) include the bar: in a normal build the
-// condition is `"false" === "true"` at compile time and the import is dropped.
-const DemoBar = process.env.NEXT_PUBLIC_DEMO === "true" ? dynamic(() => import("@/demo/DemoBar"), { ssr: false }) : null;
+// "@demo-bar" resolves to the orange demo bar in demo builds (PR previews) and
+// to an empty component otherwise (next.config.ts), so a normal build contains
+// no demo code at all.
+const DemoBar = dynamic(() => import("@demo-bar"), { ssr: false });
 
 export function DemoBarSlot() {
-  return DemoBar ? <DemoBar /> : null;
+  return <DemoBar />;
 }

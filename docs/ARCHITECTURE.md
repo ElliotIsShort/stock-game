@@ -435,7 +435,15 @@ Firestore live and writes only through callable functions.
   (`lib/standings.ts` `liveContenders`, shared with `/leaderboard`), then a
   scrolling ticker tape of every listed stock (ticker, price, ▲/▼ week change,
   flashes on live price moves). The tape pauses on hover/focus; under reduced
-  motion it is a static swipeable row.
+  motion it is a static swipeable row. At ≤600px the tape has the strip to
+  itself: the countdown (`CloseTimer`) is under the prize pool on the Feed and
+  in the account menu, and the leader is on `/leaderboard`.
+- **Tables on phones** never scroll sideways: columns marked `.wide-only` are
+  hidden at ≤600px and their values repeated as `.cell-sub` lines under the
+  cells that stay (`.phone-only` is the inline equivalent). Used by Market,
+  Leaderboard and Portfolio. `.table-wrap` must stay `position: relative`:
+  without it an absolutely positioned `.sr-only` label in a wide table escapes
+  the scroll box, widens the whole page and stretches the tab bar off-screen.
 - `components/ServerLink.tsx` — the only way the app links to its own pages: a `Link` wrapper that adds `?s=` via `serverHref()` (`lib/format.ts`) only when `serverParam` is set, plus `useServerHref`/`useServerRouter` for programmatic navigation. `web/test/hrefs.test.ts` fails if anything else uses `next/link` or `useRouter`, builds `?s=` by hand, or names a game collection without `serverPaths`.
 - `components/AccountMenu.tsx` — avatar dropdown in the top bar (after
   easyui's origin-dropdown): name/email, cash, net worth, week, then My stock,
@@ -622,7 +630,7 @@ full configurable-parameter set (§9).
 | **Double-close protection** | `adminOps.ts`, `closeSchedule.ts` | Manual close and every scheduler tick carry the week number they saw; `closeWeek` re-checks it (and `closesAt`) inside its transaction. |
 | **Admin-set close time + per-minute scheduler** | `shared/schedule.ts`, `functions/closeSchedule.ts`, Admin → Weekly close | `meta/state.closesAt` is the exact close instant (datetime picker in the browser's timezone, echoed in UK time). `closeScheduler` closes within a minute of it and moves it on 7 days. Replaced the GitHub Actions cron and `minHoursBetweenAutoCloses`. |
 | **Tickers** | `shared/ticker.ts`, `functions/ticker.ts`, `TickerEditor` | Players pick a unique 2–5 letter ticker; default from their name at listing. Shown on the market, stock page, feed trade cards and the tape. |
-| **Close countdown + ticker tape** | `shared/schedule.ts`, `MarketStrip` | On every page under the top bar. |
+| **Close countdown + ticker tape** | `shared/schedule.ts`, `MarketStrip` | On every page under the top bar; on phones the countdown is on the Feed and in the account menu instead. |
 | **Preferences: theme + sound** | `lib/prefs.ts`, `lib/sound.ts`, `AccountMenu` | Light/dark/auto theme; optional UI sounds (off by default). |
 | **Mobile tab bar + installable PWA** | `Shell`, `app/manifest.ts`, `public/sw.js` | Bottom tabs on phones; Add to Home Screen. |
 | **Feed polish** | `Feed.tsx` | Trade cards show ticker and £ / % price delta with ▲/▼ (the per-trade sparkline was removed); forced trades get a solid-red FORCED SALE / FORCED COVER badge and card; names link to profiles; reactions bounce and their counts roll when they change live. |

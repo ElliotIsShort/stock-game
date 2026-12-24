@@ -8,13 +8,31 @@ import { liveContenders } from "@/lib/standings";
 import { useNow } from "@/lib/useNow";
 import { useGame } from "./GameProvider";
 
-/** The strip under the top bar on every page: close countdown + who's winning, then the scrolling ticker tape. */
+/**
+ * The strip under the top bar on every page: close countdown + who's winning, then the scrolling ticker tape.
+ * On phones the tape gets the whole width; the countdown is on the Feed and in the account menu instead (CloseTimer).
+ */
 export function MarketStrip() {
   return (
     <div className="strip">
       <CloseCountdown />
       <TickerTape />
     </div>
+  );
+}
+
+/** Just the time left in the week, e.g. "4d 23h", or "closing now…". Renders nothing until the game state is known. */
+export function CloseTimer({ prefix = "" }: { prefix?: string }) {
+  const { state } = useGame();
+  const now = useNow(1000);
+  if (!state || now === null) return null;
+  const next = nextScheduledClose(now, state);
+  if (next.due) return <>closing now…</>;
+  return (
+    <>
+      {prefix}
+      <time dateTime={new Date(next.at).toISOString()}>{formatCountdown(next.at - now)}</time>
+    </>
   );
 }
 

@@ -101,12 +101,15 @@ export function Shell({ children }: { children: ReactNode }) {
     <>
       <div className="chrome">
         <header className="topbar">
-          <Link href="/" className="brand" aria-label="Stonker">
-            <span aria-hidden="true">📈</span>
-            <span>Stonker</span>
-          </Link>
-          {/* Only people in two or more servers ever see a server name. */}
-          {g.showServerUi && g.server && <span className="server-name muted small" title="Current server">{g.server.name}</span>}
+          {/* On phones the server name sits under the brand, so it doesn't squeeze the money. */}
+          <div className="brand-block">
+            <Link href="/" className="brand" aria-label="Stonker">
+              <span aria-hidden="true">📈</span>
+              <span>Stonker</span>
+            </Link>
+            {/* Only people in two or more servers ever see a server name. */}
+            {g.showServerUi && g.server && <span className="server-name muted small" title="Current server">{g.server.name}</span>}
+          </div>
           <nav aria-label="Main" className="topnav">
             {nav.map((n) => (
               <Link key={n.href} href={n.href} aria-current={current(n.href)}>
@@ -116,8 +119,9 @@ export function Shell({ children }: { children: ReactNode }) {
           </nav>
           <div className="me">
             {me && (
-              <span title="Cash / net worth">
-                <AnimatedNumber value={me.cash} /> <span className="muted">/ <AnimatedNumber value={me.netWorth} /></span>
+              <span className="me-money" title="Cash / net worth">
+                <AnimatedNumber value={me.cash} />{" "}
+                <span className="muted"><span className="wide-only">/ </span><AnimatedNumber value={me.netWorth} /></span>
               </span>
             )}
             {g.state && <span className="muted me-week">Week {g.state.currentWeek}</span>}

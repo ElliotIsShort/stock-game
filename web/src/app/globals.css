@@ -88,7 +88,11 @@ h2 { font-size: 1.15rem; margin: 0 0 .75rem; }
 .topnav { display: flex; gap: .25rem; flex-wrap: wrap; flex: 1; }
 .topnav a { padding: .35rem .7rem; border-radius: 6px; color: var(--muted); }
 .topnav a[aria-current="page"], .topnav a:hover { color: var(--text); background: var(--panel-2); text-decoration: none; }
+.brand-block { display: flex; align-items: center; }
 .me { display: flex; gap: .9rem; align-items: center; font-variant-numeric: tabular-nums; }
+
+/* Very narrow phones: just the logo, so the money has room. */
+@media (max-width: 350px) { .brand > span:last-child { display: none; } }
 
 /* Bottom tab bar (phones only). */
 .tabbar { display: none; }
@@ -97,7 +101,12 @@ h2 { font-size: 1.15rem; margin: 0 0 .75rem; }
   :root { --tabbar-h: 58px; --tabbar-space: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px)); }
   .topbar { gap: .5rem .75rem; padding: .55rem .9rem; flex-wrap: nowrap; }
   .topnav { display: none; }
-  .me { gap: .75rem; margin-left: auto; font-size: .9rem; }
+  .me { gap: .6rem; margin-left: auto; }
+  /* Cash over net worth, right-aligned, so the pair never wraps mid-figure. */
+  .me-money { display: flex; flex-direction: column; align-items: flex-end; font-size: .78rem; line-height: 1.35; white-space: nowrap; }
+  .brand-block { flex-direction: column; align-items: flex-start; min-width: 0; }
+  .trade-list > li { align-items: baseline; }
+  .trade-list > li > :last-child { white-space: nowrap; }
   .tabbar {
     display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
     height: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
@@ -181,7 +190,8 @@ button.full { width: 100%; }
 .quote dd, .facts dd { margin: 0; text-align: right; }
 
 /* Tables */
-.table-wrap { overflow-x: auto; }
+/* Positioned so .sr-only labels inside stay in the scroll box; otherwise they widen the whole page on phones. */
+.table-wrap { position: relative; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: .55rem .6rem; border-bottom: 1px solid var(--border); }
 thead th { color: var(--muted); font-weight: 500; font-size: .85rem; }
@@ -189,6 +199,22 @@ tbody th { font-weight: 500; }
 .num { text-align: right; }
 tr.idle { opacity: .45; }
 tr.me-row { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+/*
+ * Phones: tables fit the screen without sideways scrolling. Secondary columns
+ * (.wide-only) are hidden and their values repeated as small lines (.cell-sub)
+ * under the cells that stay.
+ */
+.phone-only, .cell-sub { display: none; }
+@media (max-width: 600px) {
+  .wide-only { display: none; }
+  .phone-only { display: inline; }
+  .cell-sub { display: block; margin-top: .1rem; font-size: .75rem; font-weight: 400; color: var(--muted); }
+  .num .cell-sub { font-family: var(--font-sans); white-space: nowrap; }
+  .cell-sub.up { color: var(--up); }
+  .cell-sub.down { color: var(--down); }
+  th, td { padding-left: .35rem; padding-right: .35rem; }
+}
+.feed-pills { display: flex; flex-direction: column; align-items: flex-end; gap: .25rem; }
 
 /* Feed */
 .feed-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .6rem; }
@@ -324,12 +350,15 @@ ul.plain { list-style: none; margin: 0; padding: 0; display: flex; flex-directio
   position: absolute; right: 0; top: calc(100% + .5rem); z-index: 20;
   width: min(17rem, calc(100vw - 1.5rem)); padding: .35rem; border-radius: var(--radius);
   background: var(--panel); border: 1px solid var(--border); box-shadow: 0 12px 32px var(--shadow);
-  max-height: calc(100dvh - 5rem - var(--tabbar-h)); overflow-y: auto;
+  /* Ends above the tab bar, allowing for the notch and (in previews) the demo bar. */
+  max-height: calc(100dvh - 5rem - env(safe-area-inset-top, 0px) - var(--demobar-h, 0px) - var(--tabbar-space)); overflow-y: auto;
   display: flex; flex-direction: column;
   transform-origin: top right; opacity: 0; visibility: hidden; transform: translateY(-8px) scale(.96);
   transition: opacity .14s ease-out, transform .18s cubic-bezier(.23, 1, .32, 1), visibility 0s linear .18s;
 }
 .account-menu[data-open] { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+/* When it's taller than the screen it scrolls; without this the rows were squashed into each other instead. */
+.account-menu > * { flex-shrink: 0; }
 .account-head { display: flex; align-items: center; gap: .65rem; padding: .5rem .55rem; min-width: 0; }
 .account-head > div { min-width: 0; }
 .account-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -339,10 +368,16 @@ ul.plain { list-style: none; margin: 0; padding: 0; display: flex; flex-directio
 .account-sep { height: 1px; background: var(--border); margin: .3rem 0; }
 .account-item {
   display: flex; flex-direction: column; align-items: flex-start; gap: .05rem; width: 100%; text-align: left;
-  padding: .55rem .6rem; border-radius: 6px; border: none; background: none; color: var(--text); font-size: .95rem; min-height: 40px;
+  padding: .55rem .6rem; border-radius: 6px; border: none; background: none; color: var(--text); font-size: .95rem; min-height: 40px; white-space: normal;
 }
 a.account-item:hover, button.account-item:hover, .account-item:focus-visible { background: var(--panel-2); text-decoration: none; }
 .account-item:focus-visible { outline-offset: -2px; }
+/* Phones: drop the hints and keep "Current" on the same line, so the menu fits (or nearly fits) the screen. */
+@media (max-width: 600px) {
+  a.account-item:not(.margin-item) > .muted.small, button.account-item[role="menuitem"] > .muted.small { display: none; }
+  .account-item { justify-content: center; padding-top: .4rem; padding-bottom: .4rem; }
+  .account-item[role="menuitemradio"] { flex-direction: row; align-items: center; justify-content: space-between; }
+}
 .account-item.danger { color: var(--down); }
 .account-item.disabled { opacity: .5; cursor: not-allowed; }
 .account-label { padding: .35rem .6rem .2rem; text-transform: uppercase; letter-spacing: .06em; font-size: .7rem; }
@@ -382,9 +417,7 @@ a.account-item:hover, button.account-item:hover, .account-item:focus-visible { b
 @keyframes tape-flash-up { from { background: color-mix(in srgb, var(--up) 45%, transparent); } to { background: transparent; } }
 @keyframes tape-flash-down { from { background: color-mix(in srgb, var(--down) 45%, transparent); } to { background: transparent; } }
 @media (max-width: 600px) {
-  .strip-close { padding: 0 .75rem 0 .9rem; gap: .6rem; }
-  .strip-verbose { display: none; }
-  .strip-leader-name { max-width: 5rem; }
+  .strip-close { display: none; }
 }
 
 /* Animated numbers (components/AnimatedNumber.tsx) */
@@ -556,12 +589,18 @@ a.button-link:hover { text-decoration: none; border-color: var(--muted); }
 }
 .bell-panel {
   position: absolute; right: 0; top: calc(100% + .5rem); z-index: 20; width: min(20rem, calc(100vw - 1.5rem));
-  max-height: calc(100dvh - 6rem - var(--tabbar-h)); overflow-y: auto;
+  max-height: calc(100dvh - 5rem - env(safe-area-inset-top, 0px) - var(--demobar-h, 0px) - var(--tabbar-space)); overflow-y: auto;
   background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 12px 32px var(--shadow);
   opacity: 0; visibility: hidden; transform: translateY(-6px); transform-origin: top right;
   transition: opacity .14s ease-out, transform .18s cubic-bezier(.23, 1, .32, 1), visibility 0s linear .18s;
 }
 .bell-panel[data-open] { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+/* Phones: line up with the page's right margin rather than the bell, which pushed the panel off the left edge. */
+@media (max-width: 600px) {
+  .topbar { position: relative; }
+  .bell { position: static; }
+  .bell-panel { right: .9rem; top: calc(100% - .1rem); width: min(20rem, calc(100vw - 1.8rem)); }
+}
 .bell-head { padding: .6rem .75rem; border-bottom: 1px solid var(--border); }
 .bell-empty { padding: .75rem; margin: 0; }
 .bell-list { list-style: none; margin: 0; padding: .25rem; }
@@ -604,6 +643,7 @@ a.button-link:hover { text-decoration: none; border-color: var(--muted); }
 
 /* Servers: only ever rendered for people in two or more of them (and the admin). */
 .server-name { margin-left: .5rem; padding: .1rem .5rem; border: 1px solid var(--border, currentColor); border-radius: 999px; white-space: nowrap; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 600px) { .server-name { margin: .1rem 0 0; padding: 0 .35rem; font-size: .7rem; line-height: 1.4; } }
 .server-picker { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
 .server-picker button { width: 100%; }
 .server-row { padding: .75rem 0; border-top: 1px solid var(--border, rgba(127, 127, 127, .25)); }

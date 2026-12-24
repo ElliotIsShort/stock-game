@@ -126,6 +126,11 @@ export function Shell({ children }: { children: ReactNode }) {
       </div>
       {maintenanceBanner}
       {previewBanner}
+      {g.party && g.me?.isActive && !path.startsWith("/quick") && (
+        <Link href="/quick/" className="banner party-banner">
+          <span aria-hidden="true">🎉</span> Party mode: fees off. <strong>Quick Trade →</strong>
+        </Link>
+      )}
       {g.server?.status === "archived" && <div className="banner" role="status">This game has ended. You can look around, but nothing can be changed.</div>}
       {g.me && !g.me.isActive && <div className="banner">Your stock has been delisted. You can browse but not trade.</div>}
       <main className="page">

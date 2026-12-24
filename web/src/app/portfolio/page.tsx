@@ -17,7 +17,7 @@ import { useNetWorthPoints } from "@/lib/netWorth";
 import { MarginCallBanner, RaiseCash, useMyMargin } from "@/components/MarginPrompt";
 
 export default function PortfolioPage() {
-  const { me, playerById, myHoldings, myShorts, myAlerts, stockById, holdings, config, myStock } = useGame();
+  const { me, playerById, myHoldings, myShorts, myAlerts, stockById, holdings, config, feePct, myStock } = useGame();
   const uid = me?.uid ?? null;
   const paths = usePaths();
   // All of my trades, oldest-first cost basis needs the full history (not just recent).
@@ -159,7 +159,7 @@ export default function PortfolioPage() {
                   const stock = stockById.get(s.stockId);
                   let live = 0;
                   try {
-                    if (stock) live = shortUnrealised(s, quoteCloseShort(stock, s.shares, config.tradingFeePct).cost);
+                    if (stock) live = shortUnrealised(s, quoteCloseShort(stock, s.shares, feePct).cost);
                   } catch {
                     live = 0;
                   }

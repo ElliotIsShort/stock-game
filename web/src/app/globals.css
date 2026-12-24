@@ -609,6 +609,44 @@ a.button-link:hover { text-decoration: none; border-color: var(--muted); }
 .server-row { padding: .75rem 0; border-top: 1px solid var(--border, rgba(127, 127, 127, .25)); }
 .server-row:first-child { border-top: 0; }
 
+/* Party mode: banner and Quick Trade (app/quick) */
+.party-banner { display: block; }
+.party-banner:hover { text-decoration: none; }
+.party-banner strong { text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.quick-amounts { display: flex; flex-wrap: wrap; gap: .4rem; border: 0; margin: 0; padding: 0; min-width: 0; }
+.quick-amounts legend { padding: 0; margin-bottom: .4rem; color: var(--muted); font-size: .9rem; }
+.quick-amounts button { flex: 1 1 0; min-width: 3.4rem; min-height: 44px; padding: .4rem .5rem; font-family: var(--font-mono); font-size: .9rem; }
+.quick-amounts button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.quick-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: .6rem; align-items: start; }
+.quick-card { display: flex; flex-direction: column; gap: .6rem; padding: .75rem; }
+.quick-head { display: flex; align-items: center; gap: .6rem; }
+.quick-name { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.quick-name a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-price { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums slashed-zero; line-height: 1.3; }
+.quick-price strong { display: block; font-size: 1.05rem; }
+.quick-price span { font-size: .78rem; }
+.quick-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+/* `manipulation`: fast repeated taps must not zoom the page. */
+.quick-btn {
+  display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 60px; padding: .3rem .4rem;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  transition: transform .08s ease-out, filter .15s, opacity .15s;
+}
+.quick-btn.up { background: var(--up); border-color: var(--up); color: var(--on-up); }
+.quick-btn.down { background: var(--down); border-color: var(--down); color: var(--on-down); }
+.quick-btn:active:not(:disabled) { transform: scale(.96); }
+.quick-btn.blocked { background: var(--panel-2); border-color: var(--border-strong); color: var(--muted); }
+.quick-emoji { font-size: 1.7rem; line-height: 1; }
+.quick-label { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; font-size: .85rem; }
+.quick-label b { font-family: var(--font-mono); font-size: .9rem; font-variant-numeric: tabular-nums; }
+.quick-foot { display: flex; justify-content: space-between; gap: .75rem; align-items: baseline; margin: 0; min-height: 1.5rem; }
+.quick-foot [role="status"] { text-align: right; }
+.quick-foot .link { margin-left: .35rem; font-size: inherit; }
+.party-stocks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .1rem .75rem; }
+.party-stocks label { min-height: 40px; color: var(--text); }
+.party-stocks input { width: auto; }
+@media (prefers-reduced-motion: reduce) { .quick-btn { transition: none; } .quick-btn:active:not(:disabled) { transform: none; } }
+
 /* ------------------------------------------------------------------
  * Terminal / order-book look: condensed uppercase display headings,
  * monospace tabular figures, hairline borders, square corners and an

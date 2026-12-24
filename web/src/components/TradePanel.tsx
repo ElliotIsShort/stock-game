@@ -12,7 +12,7 @@ import { useGame } from "./GameProvider";
  * server, but the server recomputes everything from the live pool.
  */
 export function TradePanel({ stock }: { stock: Stock }) {
-  const { me, config, myHoldings } = useGame();
+  const { me, config, feePct, party, myHoldings } = useGame();
   const [side, setSide] = useState<TradeSide>("buy");
   const [amount, setAmount] = useState("");
   const [postText, setPostText] = useState("");
@@ -26,11 +26,11 @@ export function TradePanel({ stock }: { stock: Stock }) {
   const quote = useMemo(() => {
     if (!(value > 0)) return null;
     try {
-      return side === "buy" ? quoteBuy(stock, value, config.tradingFeePct) : quoteSell(stock, value, config.tradingFeePct);
+      return side === "buy" ? quoteBuy(stock, value, feePct) : quoteSell(stock, value, feePct);
     } catch {
       return null;
     }
-  }, [side, value, stock, config.tradingFeePct]);
+  }, [side, value, stock, feePct]);
 
   if (!me) return <p className="muted">Only players can trade.</p>;
   if (!me.isActive) return <p className="muted">Your account is delisted.</p>;
@@ -80,7 +80,7 @@ export function TradePanel({ stock }: { stock: Stock }) {
         ))}
       </div>
       <label>
-        {side === "buy" ? "Cash to spend (£, fee included)" : "Shares to sell"}
+        {side === "buy" ? `Cash to spend (£${party ? "" : ", fee included"})` : "Shares to sell"}
         <div className="row">
           <input
             type="number"
@@ -103,7 +103,7 @@ export function TradePanel({ stock }: { stock: Stock }) {
         <dl className="quote">
           <dt>{side === "buy" ? "You receive" : "You get"}</dt>
           <dd>{quote.side === "buy" ? `${shares(quote.shares)} shares` : gbp(quote.netCash)}</dd>
-          <dt>Fee ({(config.tradingFeePct * 100).toFixed(2)}% → prize pool)</dt>
+          <dt>{party ? "Fee (off for the party)" : `Fee (${(feePct * 100).toFixed(2)}% → prize pool)`}</dt>
           <dd>{gbp(quote.fee)}</dd>
           <dt>Average price</dt>
           <dd>{gbp(quote.avgPrice)}</dd>

@@ -24,6 +24,7 @@ import {
 } from "@fsm/shared";
 import { useGame, usePaths } from "@/components/GameProvider";
 import { AddExistingUser, Approvals, ServerSelector, ServersPanel } from "@/components/admin/ServerAdmin";
+import { BigScreenAdmin } from "@/components/admin/BigScreenAdmin";
 import { UnclaimedStocks } from "@/components/admin/UnclaimedStocks";
 import { useAction } from "@/lib/useAction";
 import { fb } from "@/lib/firebase";
@@ -66,6 +67,7 @@ export default function AdminPage() {
       <ServerSelector />
       {serverId ? (
         <>
+          <BigScreenAdmin />
           <Players />
           <UnclaimedStocks />
           <WeeklyClose />

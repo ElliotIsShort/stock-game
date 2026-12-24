@@ -34,6 +34,7 @@ export async function invoke<T = unknown>(name: string, data: unknown, uid: stri
 }
 
 async function boot(): Promise<void> {
+  store.followOtherTabs();
   if (store.load()) return;
   await seedDemo();
   store.save();

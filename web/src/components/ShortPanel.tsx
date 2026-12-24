@@ -15,7 +15,7 @@ import { RaiseCash } from "./MarginPrompt";
  * closing buys them back. You profit if the price fell. Capped by your capital.
  */
 export function ShortPanel({ stock }: { stock: Stock }) {
-  const { me, config, myShorts, players, stockById } = useGame();
+  const { me, config, feePct, myShorts, players, stockById } = useGame();
   const [shares, setShares] = useState("");
   const [openPost, setOpenPost] = useState("");
   const [closePostFor, setClosePostFor] = useState<string | null>(null);
@@ -31,11 +31,11 @@ export function ShortPanel({ stock }: { stock: Stock }) {
   const openQuote = useMemo(() => {
     if (!(value > 0)) return null;
     try {
-      return quoteOpenShort(stock, value, config.tradingFeePct);
+      return quoteOpenShort(stock, value, feePct);
     } catch {
       return null;
     }
-  }, [value, stock, config.tradingFeePct]);
+  }, [value, stock, feePct]);
 
   if (!me) return null;
   if (!me.isActive) return null;
@@ -111,7 +111,7 @@ export function ShortPanel({ stock }: { stock: Stock }) {
             {mineOnThis.map((s) => {
               let live = 0;
               try {
-                live = shortUnrealised(s, quoteCloseShort(stock, s.shares, config.tradingFeePct).cost);
+                live = shortUnrealised(s, quoteCloseShort(stock, s.shares, feePct).cost);
               } catch {
                 live = 0;
               }

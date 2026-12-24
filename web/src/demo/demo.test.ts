@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { store } from "./store";
+import { Store, store } from "./store";
 import { seedDemo } from "./seed";
 import { invoke } from "./backend";
 
@@ -40,6 +40,15 @@ describe("demo world", () => {
     await invoke("trade", { serverId: id, stockId: stockOf("demo-bob"), side: "buy", amount: 5 }, "demo-alice");
     await store.settle();
     expect(Math.max(...points())).toBeGreaterThan(before);
+  });
+
+  it("takes over another tab's world without losing its own unsaved writes", () => {
+    const tab = new Store();
+    tab.commit([{ type: "set", path: "a/1", data: { v: "old" } }, { type: "set", path: "a/2", data: { v: "old" } }]);
+    tab.save();
+    tab.commit([{ type: "set", path: "a/2", data: { v: "mine" } }]);
+    tab.receive([["a/1", { v: "theirs" }], ["a/2", { v: "old" }], ["a/3", { v: "new" }]]);
+    expect([1, 2, 3].map((i) => tab.get(`a/${i}`)?.v)).toEqual(["theirs", "mine", "new"]);
   });
 
   it("plays a whole Big Screen party: quick trades both ways, then back to normal", async () => {

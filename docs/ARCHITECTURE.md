@@ -743,7 +743,7 @@ and one-tap "quick trades" on phones. Spec: `docs/BIG_SCREEN_MODE.md`.
 
 A session an admin runs at a party: a TV shows live prices, and phones get
 two-button Quick Trade. Spec and reasons: `docs/BIG_SCREEN_MODE.md`.
-**The backend is in place; the admin controls, phone page and TV page follow.**
+**The backend, admin controls and phone page are in place; the TV page follows.**
 
 - **State:** one doc per game, `meta/bigScreen`. Every trade callable reads it in
   its transaction (`readParty`, one extra read) and passes it down as
@@ -766,3 +766,11 @@ two-button Quick Trade. Spec and reasons: `docs/BIG_SCREEN_MODE.md`.
 - **IPO requests:** the TV's QR code carries `?party=<serverId>-<sessionId>`.
   `register` announces the sign-up only in that party, so nobody sees sign-ups
   meant for another game.
+- **Web:** `GameProvider` listens to the session doc and exposes `party` (on right
+  now, or null), `lastParty` (the doc, even once over, for its recap) and
+  `feePct` (0 during a party). Trade previews use `feePct`, never
+  `config.tradingFeePct`. `Shell` shows the banner, `app/quick` is the phone
+  page, and `components/admin/BigScreenAdmin.tsx` starts, changes and ends one.
+- **Quick Trade buttons** run the server's own `planQuickTrade` to say what a tap
+  will do (`lib/quick.ts`). Cards keep a fixed order and height, so nothing
+  moves under a thumb. The £ amount is remembered per device and game.

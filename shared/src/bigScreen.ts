@@ -168,6 +168,16 @@ export interface QuickInput {
   shortRoom: number;
 }
 
+/** What `quickTrade` returns. */
+export interface QuickTradeResult {
+  tradeId: string;
+  kind: Exclude<QuickPlan["kind"], "refused">;
+  shares: number;
+  /** £ that changed hands. */
+  cash: number;
+  priceAfter: number;
+}
+
 /** £ of extra short exposure allowed: the cap (a fraction of cash + holdings) less what's already open. */
 export function shortRoom(capital: number, openExposure: number, maxShortExposurePct: number): number {
   return Math.max(0, capital * maxShortExposurePct - openExposure);

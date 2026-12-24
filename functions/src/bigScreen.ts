@@ -24,6 +24,7 @@ import {
   type Player,
   type Post,
   type QuickDirection,
+  type QuickTradeResult,
   type Stock,
   type Trade,
 } from "@fsm/shared";
@@ -298,6 +299,7 @@ export const quickTrade = gameCall(async (req) => {
         trade = settleCover(c, mine, plan.shares);
         break;
     }
-    return { tradeId: trade.id, kind: plan.kind, shares: trade.shares, cash: trade.cashAmount, priceAfter: trade.priceAfter };
+    const result: QuickTradeResult = { tradeId: trade.id, kind: plan.kind, shares: trade.shares, cash: trade.cashAmount, priceAfter: trade.priceAfter };
+    return result;
   });
 });

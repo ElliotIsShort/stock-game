@@ -73,3 +73,10 @@ with `demo:`.
 ```
 NEXT_PUBLIC_DEMO=true npm run dev -w web
 ```
+
+## Tabs and parties
+
+Every tab of the same preview shares one fake game and updates live, and each
+tab has its own persona. So you can have the admin (or the TV) in one tab and a
+player in another. While a party is on, **▶ Activity** makes quick 😀 / 😡 taps
+by the other personas instead of normal trades.

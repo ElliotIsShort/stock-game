@@ -5,10 +5,7 @@ import {
   holdingAfterSell,
   liquidationMessage,
   liquidationSoldText,
-  marginCallMessage,
-  marginClearedMessage,
   marginStatus,
-  marginWarnMessage,
   nextMarginFlags,
   planLiquidation,
   priceTick,
@@ -77,20 +74,17 @@ function notify(tx: Transaction, R: Refs, uid: string, title: string, body: stri
   tx.set(ref, note);
 }
 
-/** Tell the player (and, for calls and clears, the market) about a margin transition. */
+/** Tell the player (and, for calls and clears, the server's feed) about a margin transition. Never Discord: only a forced sale or bankruptcy goes there. */
 export function announceMargin(tx: Transaction, R: Refs, player: Pick<Player, "uid" | "displayName">, event: MarginEvent, flags: MarginFlags, status: MarginStatus, week: number, now: number): void {
   if (event === "warned") {
     notify(tx, R, player.uid, "⚠️ Margin warning", `Covering your shorts would cost ${gbp(status.coverCost)}, ${Math.round((status.coverCost / Math.max(status.cash, 0.01)) * 100)}% of your ${gbp(status.cash)} cash. Above 100% you'll be margin called.`, now);
-    enqueueDiscord(tx, R, "normal", "marginWarn", marginWarnMessage(player.uid, status.coverCost, status.cash), now);
   } else if (event === "called" && flags.marginCall) {
     const when = formatCloseTime(flags.marginCall.deadline);
     notify(tx, R, player.uid, "🚨 Margin call", `Your shorts cost more to cover than your cash. Raise ${gbp(flags.marginCall.shortfall)} by ${when} (UK time) by selling holdings or covering, or holdings will be force-sold.`, now);
     systemPost(tx, R, `${player.displayName} has been margin called: they must raise ${gbp(flags.marginCall.shortfall)} by ${when} (UK time).`, week, now);
-    enqueueDiscord(tx, R, "high", "marginCall", marginCallMessage(player.uid, player.displayName, flags.marginCall.shortfall, when), now);
   } else if (event === "cleared") {
     notify(tx, R, player.uid, "✅ Margin call cleared", "You can cover your shorts again. Nothing will be force-sold.", now);
     systemPost(tx, R, `${player.displayName} cleared their margin call.`, week, now);
-    enqueueDiscord(tx, R, "normal", "marginCleared", marginClearedMessage(player.uid, player.displayName), now);
   }
 }
 

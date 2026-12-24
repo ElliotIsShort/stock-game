@@ -23,6 +23,9 @@ async function bobCoverCost(): Promise<number> {
   return total;
 }
 
+/** Margin warnings, calls and clears stay in the app: nothing about them may be queued for Discord. */
+const marginDiscord = async () => (await listDocs("discordOutbox")).filter((d) => /margin/i.test(`${d.kind} ${d.message.title}`));
+
 /**
  * Bob buys Dave (£600), shorts Cara (9 shares), then buys Alice (£500): his
  * cash (~£330) is now below the ~£465 it costs to cover, so he's margin called.
@@ -60,7 +63,7 @@ describe("margin warning", () => {
     await sleep(1500);
     expect(await notes(bob)).toHaveLength(1);
     expect((await player(bob)).marginWarnedAt).toBe(warned);
-    expect((await listDocs("discordOutbox")).filter((d) => d.kind === "marginWarn")).toHaveLength(1);
+    expect(await marginDiscord()).toEqual([]);
   });
 });
 
@@ -75,8 +78,7 @@ describe("margin call", () => {
     const n = await waitFor(async () => (await notes(bob)).find((x) => x.title.includes("Margin call")));
     expect(n.body).toContain("Raise £");
     expect((await systemPosts()).some((t) => t.startsWith("Bob has been margin called: they must raise £"))).toBe(true);
-    const discord = (await listDocs("discordOutbox")).find((d) => d.kind === "marginCall");
-    expect(discord.priority).toBe("high");
+    expect(await marginDiscord()).toEqual([]);
 
     // Covering now would cost more than Bob's cash: refused, nothing settled.
     let err: CallError | null = null;
@@ -99,6 +101,7 @@ describe("margin call", () => {
     await waitFor(async () => !(await player(bob)).marginCall, 15_000, "the call to clear");
     expect((await systemPosts()).some((t) => t === "Bob cleared their margin call.")).toBe(true);
     expect((await notes(bob)).some((x) => x.title.includes("cleared"))).toBe(true);
+    expect(await marginDiscord()).toEqual([]);
     const closed = await call(bob, "closeShort", { shortId: short.id });
     expect(closed.status).toBe("closed");
   });

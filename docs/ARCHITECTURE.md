@@ -178,9 +178,9 @@ buy back from counts as a call).
 | `call` | `coverCost > cash`; `shortfall = coverCost − cash` (rounded up to the penny) |
 
 `nextMarginFlags(prev, status, now)` is the state machine on the player doc:
-ok → warn sets `marginWarnedAt` and warns once (bell + Discord) until back at
+ok → warn sets `marginWarnedAt` and warns once (bell only) until back at
 ok; entering `call` sets `marginCall {calledAt, deadline = +7 days, shortfall,
-coverCost}` and announces it (bell, high-priority Discord, feed post "X has
+coverCost}` and announces it (bell and feed post, not Discord: "X has
 been margin called…"); while called only `shortfall`/`coverCost` track prices
 (moves under a penny aren't written); back to ok/warn clears it ("X cleared
 their margin call"). Re-evaluated by `onStockTraded` (affected players with
@@ -617,7 +617,7 @@ full configurable-parameter set (§9).
 | Feature | Where | Notes |
 |---|---|---|
 | **Short selling** | `shared/shorts.ts`, `functions/shorts.ts`, `ShortPanel` | Synthetic shorts against the AMM, capped at `maxShortExposurePct` of capital, weekly `shortBorrowFeePct` into the prize pool. Labelled SHORT/COVER in the feed. |
-| **Margin calls + forced liquidation** | `shared/margin.ts`, `functions/margin.ts`, `MarginPrompt` (banner, "Raise £Y" prompt), Portfolio → Margin, account menu | Warn at `shortWarnPct` of cash (once), margin call above cash with a 7-day deadline (bell, Discord high, feed post, banner), resolved by selling/covering or by prices moving. After the deadline `closeScheduler` force-sells the minimum (largest holding first) and covers the shorts: FORCED SALE trades, feed post, notification, Discord, audit and a "Forced liquidations" report section. |
+| **Margin calls + forced liquidation** | `shared/margin.ts`, `functions/margin.ts`, `MarginPrompt` (banner, "Raise £Y" prompt), Portfolio → Margin, account menu | Warn at `shortWarnPct` of cash (once), margin call above cash with a 7-day deadline (bell, feed post, banner; not Discord), resolved by selling/covering or by prices moving. After the deadline `closeScheduler` force-sells the minimum (largest holding first) and covers the shorts: FORCED SALE trades, feed post, notification, Discord, audit and a "Forced liquidations" report section. |
 | **Bankruptcy settlement** | `shared/bankruptcy.ts`, `functions/bankruptcy.ts` | Liquidate all holdings → pay creditors pro-rata → deactivate if short. Only the last resort of a forced liquidation, when selling everything can't cover the shorts (no longer reached from `closeShort`). Bankrupt players reactivate at the next close. |
 | **Stock photos / avatars** | `shared/photo.ts`, `functions/photo.ts`, `PhotoEditor` | 256px data-URL avatars with server-side magic-byte validation, stored in `photos/{uid}` so price ticks don't resend bytes. |
 | **Admin rename** | `functions/rename.ts` | Renames a player (in one server) and rewrites denormalised names across that server's past trades/posts. |

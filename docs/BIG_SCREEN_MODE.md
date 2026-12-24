@@ -116,7 +116,7 @@ takes that stock off the TV.
 ### 4.4 Discord
 While active, `announceTrade` and record announcements (`priceTick`
 ATH/ATL) **don't enqueue** routine Discord items for that server. High-priority
-items unrelated to trading (margin calls, bankruptcy) still go out. On end, one
+items unrelated to trading (forced sales, bankruptcy) still go out. On end, one
 high-priority recap message (§4.6).
 
 ### 4.5 IPO requests (sign-ups during a party)

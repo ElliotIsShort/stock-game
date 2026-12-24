@@ -1,4 +1,4 @@
-:root {
+:root, .tv {
   --bg: #0e1116;
   --panel: #12161d;
   --panel-2: #171c25;
@@ -610,8 +610,9 @@ a.button-link:hover { text-decoration: none; border-color: var(--muted); }
 .server-row:first-child { border-top: 0; }
 
 /* Party mode: banner and Quick Trade (app/quick) */
-.party-banner { display: block; }
-.party-banner:hover { text-decoration: none; }
+.party-banner { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem 1.25rem; }
+.party-banner a { color: inherit; }
+.party-banner a:hover { text-decoration: none; }
 .party-banner strong { text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 .quick-amounts { display: flex; flex-wrap: wrap; gap: .4rem; border: 0; margin: 0; padding: 0; min-width: 0; }
 .quick-amounts legend { padding: 0; margin-bottom: .4rem; color: var(--muted); font-size: .9rem; }
@@ -642,6 +643,10 @@ a.button-link:hover { text-decoration: none; border-color: var(--muted); }
 .quick-foot { display: flex; justify-content: space-between; gap: .75rem; align-items: baseline; margin: 0; min-height: 1.5rem; }
 .quick-foot [role="status"] { text-align: right; }
 .quick-foot .link { margin-left: .35rem; font-size: inherit; }
+.party-item .link { font-size: .9rem; }
+.party-groups { list-style: none; margin: .25rem 0 0; padding: 0; display: flex; flex-direction: column; }
+.party-groups > li { padding: .5rem 0; border-top: 1px solid var(--border); }
+.party-lines { list-style: none; margin: .2rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .15rem .9rem; }
 .party-stocks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .1rem .75rem; }
 .party-stocks label { min-height: 40px; color: var(--text); }
 .party-stocks input { width: auto; }
@@ -715,3 +720,84 @@ button.primary.buy:hover:not(:disabled), button.primary.sell:hover:not(:disabled
 .badge, .ticker-chip { letter-spacing: .04em; }
 
 @media (prefers-reduced-motion: reduce) { button, a.button-link { transition: none; } }
+
+/* ------------------------------------------------------------------
+ * The TV (app/bigscreen). Always dark. Everything is sized in em from
+ * .tv's font size, which follows the screen, so 1080p and 4K look alike.
+ * ------------------------------------------------------------------ */
+.tv {
+  position: fixed; inset: var(--demobar-h, 0px) 0 0; overflow: hidden; background: var(--bg); color: var(--text);
+  font-size: clamp(14px, min(1.15vw, 2.05vh), 48px); line-height: 1.3;
+}
+.tv h1, .tv h2, .tv p { margin: 0; }
+.tv h2 { font-size: .95em; color: var(--muted); letter-spacing: .02em; }
+.tv-muted { color: var(--muted); }
+.tv-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums slashed-zero; }
+.tv .avatar { width: 1.6em !important; height: 1.6em !important; font-size: .75em !important; }
+.tv-message { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .8em; font-size: 1.4em; text-align: center; padding: 1em; }
+.tv-message h1 { font-size: 3em; }
+.tv-live {
+  height: 100%; padding: 1em 1.3em; display: grid; gap: .8em 1.6em;
+  grid-template: "head head" auto "graph movers" auto "graph posts" minmax(0, 1fr) "graph join" auto / minmax(0, 1fr) 27%;
+}
+.tv-head { grid-area: head; display: flex; align-items: center; gap: 1em; min-height: 2em; }
+.tv-brand { font-variation-settings: "wdth" 70; font-weight: 800; font-size: 1.7em; text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; }
+.tv-tag { background: var(--accent); color: var(--on-accent); font-weight: 700; padding: .1em .55em; text-transform: uppercase; font-size: .85em; white-space: nowrap; }
+.tv-clock { margin-left: auto; order: 2; font-family: var(--font-mono); font-size: 1.3em; }
+.tv-controls { margin-left: auto; display: flex; gap: .5em; font-size: max(13px, .7em); transition: opacity .3s; }
+.tv-controls + .tv-clock, .tv-controls ~ .tv-clock { margin-left: 0; }
+.tv-idle .tv { cursor: none; }
+.tv-idle .tv-controls { opacity: 0; }
+.tv-idle .tv-controls:focus-within { opacity: 1; }
+.tv-graph { grid-area: graph; position: relative; min-width: 0; min-height: 0; }
+.tv-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tv-movers { grid-area: movers; --row: min(2.35em, calc(20em / var(--n))); }
+.tv-movers ol { list-style: none; margin: .5em 0 0; padding: 0; position: relative; height: calc(var(--row) * var(--n)); }
+.tv-movers li {
+  position: absolute; inset: 0 0 auto; height: var(--row); display: flex; align-items: center; gap: .55em;
+  transform: translateY(calc(var(--row) * var(--i))); transition: transform .6s cubic-bezier(.23, 1, .32, 1);
+}
+.tv-key { width: 1.1em; border-top: .2em solid; flex-shrink: 0; }
+.tv-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-movers .tv-num { font-size: .85em; }
+.tv-change { min-width: 5.6em; text-align: right; font-weight: 600; }
+.tv-posts { grid-area: posts; min-height: 0; overflow: hidden; border-top: 1px solid var(--border); padding-top: .7em; mask-image: linear-gradient(#000 calc(100% - 2.5em), transparent); }
+.tv-posts > p { margin-top: .5em; }
+.tv-posts ul { list-style: none; margin: .4em 0 0; padding: 0; }
+.tv-posts li { padding: .5em 0; display: flex; flex-direction: column; gap: .15em; animation: tv-in .5s cubic-bezier(.23, 1, .32, 1); }
+.tv-who { display: flex; align-items: center; gap: .4em; }
+.tv-text { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.tv-join { grid-area: join; display: flex; align-items: center; gap: 1em; border-top: 1px solid var(--border); padding-top: .8em; }
+.tv-join p { display: flex; flex-direction: column; }
+.tv-join strong { font-size: 1.3em; }
+.tv-qr { width: 8.5em; height: 8.5em; flex-shrink: 0; }
+.tv-toasts { position: absolute; top: 4.2em; left: 0; right: 27%; display: flex; justify-content: center; pointer-events: none; }
+.tv-toast {
+  font-size: 1.7em; font-weight: 700; padding: .45em .9em; background: var(--panel-2); border: 1px solid var(--border-strong); border-left: .3em solid var(--accent);
+  box-shadow: 0 .5em 2em var(--shadow); animation: tv-in .5s cubic-bezier(.23, 1, .32, 1);
+}
+.tv-toast.up { border-left-color: var(--up); }
+.tv-toast.down { border-left-color: var(--down); }
+@keyframes tv-in { from { opacity: 0; transform: translateY(-.6em); } to { opacity: 1; transform: none; } }
+.tv-results { height: 100%; padding: 1.6em 3em; display: flex; flex-direction: column; gap: 1.6em; overflow: auto; }
+.tv-results h1 { font-size: 3.4em; }
+.tv-results header p { font-size: 1.3em; }
+.tv-awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(9em, 1fr)); gap: 1em; }
+.tv-award { background: var(--panel); border: 1px solid var(--border); padding: 1em; display: flex; flex-direction: column; align-items: center; gap: .35em; text-align: center; }
+.tv .tv-award .avatar { width: 3.6em !important; height: 3.6em !important; font-size: 1.1em !important; }
+.tv-award strong { font-size: 1.6em; }
+.tv-results td, .tv-results thead th:not(:first-child) { text-align: right; font-family: var(--font-mono); }
+.tv-results thead th { font-size: .7em; }
+/* On a phone it's just a small TV: stacked, and you can scroll it. */
+@media (max-width: 760px) {
+  .tv { overflow: auto; }
+  .tv-live { height: auto; grid-template: "head" auto "graph" 55vh "movers" auto "posts" auto "join" auto / minmax(0, 1fr); padding: .8em; }
+  .tv-head { flex-wrap: wrap; gap: .4em .8em; }
+  .tv-head .tv-muted { display: none; }
+  .tv-toasts { right: 0; }
+  .tv-toast { font-size: 1.1em; }
+  .tv-results { padding: 1em; }
+  .tv-results h1 { font-size: 2.2em; }
+  .tv-results table { font-size: .75em; }
+}
+@media (prefers-reduced-motion: reduce) { .tv-movers li { transition: none; } .tv-posts li, .tv-toast { animation: none; } }

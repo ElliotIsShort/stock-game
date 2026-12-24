@@ -48,7 +48,7 @@ export interface TradeCtx {
 
 /** Fields on the trade doc saying it was made at a party. */
 export function partyTags(c: Pick<TradeCtx, "party" | "quick">): Pick<Trade, "bigScreenSessionId" | "quick"> {
-  return { ...(c.party ? { bigScreenSessionId: c.party.sessionId } : {}), ...(c.quick ? { quick: true } : {}) };
+  return c.party ? { bigScreenSessionId: c.party.sessionId, quick: c.quick === true } : {};
 }
 
 /** The trader's wallet and activity. One write per trade. */

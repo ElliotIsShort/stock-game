@@ -28,7 +28,8 @@ import {
   type Trade,
 } from "@fsm/shared";
 import { applyBankruptcySettlement } from "./bankruptcy";
-import { auditEntry, auditRef, db, globalRefs, readConfig, readState, refs, type Refs } from "./common";
+import { auditEntry, auditRef, db, globalRefs, readConfig, readParty, readState, refs, type Refs } from "./common";
+import { partyTags } from "./trading";
 import { enqueueDiscord } from "./discord";
 import { withHoldingStats } from "./marketEvents";
 
@@ -190,6 +191,7 @@ export async function forceLiquidate(R: Refs, uid: string, now: number): Promise
   return db.runTransaction(async (tx): Promise<LiquidationResult> => {
     const cfg = await readConfig(tx, R);
     const { state, exists: stateExists } = await readState(tx, R, now);
+    const party = await readParty(tx, R, now);
     const [playerSnap, shortsSnap, holdingsSnap] = await Promise.all([
       tx.get(R.player(uid)),
       tx.get(R.col("shorts").where("ownerId", "==", uid).where("status", "==", "open")),
@@ -220,7 +222,7 @@ export async function forceLiquidate(R: Refs, uid: string, now: number): Promise
     const ledger = new PoolLedger(new Map(original));
     const mark: StockTradeMark = { by: uid, at: now, week };
     const nameOf = (id: string) => original.get(id)?.displayName ?? id;
-    const base = { traderId: uid, traderName: player.displayName, week, createdAt: now };
+    const base = { traderId: uid, traderName: player.displayName, week, createdAt: now, ...partyTags({ party }) };
     const trades: Trade[] = [];
     const sold: { stockName: string; shares: number; cash: number }[] = [];
     let fees = 0;

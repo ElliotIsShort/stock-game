@@ -4,8 +4,8 @@
  * The orange bar on every page of a demo build (PR previews): says it's fake,
  * and lets you switch persona, simulate other players trading, or start over.
  */
-import { useEffect, useState } from "react";
-import { liveSession, type BigScreenSession, type QuickTradeResult } from "@fsm/shared";
+import { useEffect, useRef, useState } from "react";
+import { liveSession, partyCode, type BigScreenSession, type QuickTradeResult } from "@fsm/shared";
 import { quickResultText } from "@/lib/quick";
 import { PERSONAS } from "./personas";
 import { getSessionUid } from "./session";
@@ -23,6 +23,18 @@ function liveParty(): string | null {
     if (liveSession(store.get(`${s.path}/meta/bigScreen`) as BigScreenSession | undefined, now)) return s.path.split("/")[1];
   }
   return null;
+}
+
+const REASONS = ["He's on fire tonight", "Worst karaoke of the year", "Bought the last round", "Spilled a drink on the dog", "That dance move was illegal", "Actually good at darts??", "Left the party for a kebab"];
+const GUESTS = ["Joe Bloggs", "Priya Shah", "Tom Baker"];
+
+/** Now and then someone new scans the TV's QR code and signs up. */
+async function guestStep(serverId: string): Promise<string | null> {
+  const session = store.get(`servers/${serverId}/meta/bigScreen`) as unknown as BigScreenSession;
+  const name = GUESTS.find((g) => !store.get(`registrations/demo-guest-${g}`));
+  if (!name) return null;
+  await invoke("register", { displayName: name, party: partyCode(serverId, session.sessionId) }, `demo-guest-${name}`);
+  return `${name} signed up from the QR code`;
 }
 
 /** One random 😀 / 😡 tap at the party. Whoever is still cooling down just misses their turn. */
@@ -43,7 +55,9 @@ async function partyStep(serverId: string): Promise<string | null> {
   const lean = Math.sin(Date.now() / 40_000 + s.path.length + String(s.data.displayName).charCodeAt(0));
   const direction = Math.random() < 0.5 + lean * 0.35 ? "up" : "down";
   try {
+    if (Math.random() < 0.02) return await guestStep(serverId);
     const res = await invoke<QuickTradeResult>("quickTrade", { serverId, stockId: s.path.split("/").pop(), direction, amount: pick([5, 10, 25, 50]) }, String(p.data.uid));
+    if (Math.random() < 0.15) await invoke("createPost", { serverId, text: pick(REASONS), linkedTradeId: res.tradeId }, String(p.data.uid));
     return `${p.data.displayName} ${direction === "up" ? "😀" : "😡"} ${s.data.displayName}: ${quickResultText(res)}`;
   } catch {
     return null;
@@ -110,6 +124,15 @@ export default function DemoBar() {
     };
   }, [simulating]);
 
+  // Full-window pages (the TV) start below the bar.
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = bar.current!;
+    const ro = new ResizeObserver(() => document.documentElement.style.setProperty("--demobar-h", `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const switchTo = (next: string) => {
     signInAs(next || null);
     window.location.reload();
@@ -117,6 +140,7 @@ export default function DemoBar() {
 
   return (
     <div
+      ref={bar}
       role="region"
       aria-label="Demo controls"
       style={{

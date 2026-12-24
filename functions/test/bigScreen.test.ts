@@ -89,7 +89,7 @@ describe("fees", () => {
     for (const t of trades) {
       expect(t.fee).toBe(0);
       expect(t.bigScreenSessionId).toBe(sessionId);
-      expect(t.quick).toBeUndefined();
+      expect(t.quick).toBe(false); // set, so the feed can still find it
     }
     expect(await getDoc("meta/state")).toMatchObject({ prizePool: 0, weekFees: 0 });
 
@@ -310,7 +310,19 @@ describe("ending by itself", () => {
     expect(await session()).toMatchObject({ active: false, endReason: "weeklyClose", recap: { totalTrades: 1 } });
     const recap = (await listDocs("posts")).find((p) => p.text.startsWith("🎉 The party's over"));
     expect(recap.week).toBe(1);
+    expect(recap.party).toMatchObject({ event: "recap" });
     expect((await getDoc("meta/state")).currentWeek).toBe(2);
+  });
+
+  it("each new party remembers the ones before it", async () => {
+    const a = await start();
+    await call(alice, "endBigScreen");
+    const b = await start();
+    await call(alice, "endBigScreen");
+    const c = await start();
+    expect(a.past).toEqual([]);
+    expect(c.past!.map((p) => p.sessionId)).toEqual([b.sessionId, a.sessionId]);
+    expect(c.past![0].endedAt).toBeGreaterThanOrEqual(b.startedAt);
   });
 
   it("archiving ends it, and a reset clears it", async () => {

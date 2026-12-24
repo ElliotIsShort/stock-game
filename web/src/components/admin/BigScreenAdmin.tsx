@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { BIG_SCREEN_BOUNDS, bigScreenRecapText, defaultShownStocks, effectiveClosesAt, formatCloseTime, type BigScreenSession, type BigScreenSettings } from "@fsm/shared";
 import { api } from "@/lib/api";
 import { ago } from "@/lib/format";
@@ -19,8 +19,15 @@ export function BigScreenAdmin() {
   const { lastParty, marketReady } = useGame();
   // Above both forms, so the result of starting or ending one outlives the form it came from.
   const action = useAction();
+  // The banner's "Controls" link: this page is long, and its lists load above this section.
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!marketReady || window.location.hash !== "#big-screen") return;
+    const id = window.setTimeout(() => ref.current?.scrollIntoView({ block: "start" }), 150);
+    return () => window.clearTimeout(id);
+  }, [marketReady]);
   return (
-    <section className="card stack" id="big-screen">
+    <section className="card stack" id="big-screen" ref={ref}>
       <h2>Big Screen (party mode)</h2>
       {!marketReady ? (
         <p className="muted small">Loading…</p>
@@ -62,7 +69,7 @@ function StartForm({ action: { busy, run } }: { action: Action }) {
     >
       <p className="muted small" style={{ margin: 0 }}>
         Everyone gets one-tap 😀 / 😡 trading, there are no trading fees, and Discord stays quiet until a recap at the end. It&apos;s real cash and counts
-        towards the week.
+        towards the week. Open the TV view on a browser signed in as you, then plug it into the TV.
       </p>
       <SettingsFields settings={settings} onChange={setSettings} />
       <label className="inline">
@@ -111,7 +118,9 @@ function Running({ session, action: { busy, run } }: { session: BigScreenSession
         )}
       </p>
       <div className="row wrap">
-        {party && <Link href="/quick/" className="button-link">Open Quick Trade</Link>}
+        {/* rel="opener" because a PR preview keeps its pretend sign-in per tab, and only an opened tab inherits it. */}
+        <Link href="/bigscreen/" target="_blank" rel="opener" className="button-link">Open TV view</Link>
+        {party && <Link href="/quick/" className="button-link">Quick Trade</Link>}
         <button type="button" className="danger" disabled={busy} onClick={end}>End party</button>
       </div>
       {party && (

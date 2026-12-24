@@ -1,6 +1,7 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { mergeConfig, validateConfigPatch, type Holding, type Player, type Post, type Stock } from "@fsm/shared";
-import { gameCall, gameCtx, asObject, auditEntry, auditRef, db, findStock, optString, readState, reqNumber, requireAdmin } from "./common";
+import { gameCall, gameCtx, asObject, auditEntry, auditRef, db, findStock, optString, readParty, readState, reqNumber, requireAdmin } from "./common";
+import { removeFromParty } from "./bigScreen";
 import { closeWeek } from "./weeklyClose";
 
 /** Admin: edit config/global. Unknown keys and out-of-range values are rejected. */
@@ -37,6 +38,7 @@ export const delistPlayer = gameCall(async (req) => {
   const now = Date.now();
   return db.runTransaction(async (tx) => {
     const { state } = await readState(tx, R, now);
+    const party = await readParty(tx, R, now);
     const stock = await findStock(tx, R, { stockId: stockIdArg, uid });
     if (!stock) throw new HttpsError("not-found", stockIdArg ? "Stock not found." : "Player not found.");
     const stockId = stock.id;
@@ -62,6 +64,7 @@ export const delistPlayer = gameCall(async (req) => {
     });
 
     tx.update(R.stock(stockId), { listed: false, delistedAt: now });
+    removeFromParty(tx, R, party, stockId);
     if (ownerId) tx.update(R.player(ownerId), { isActive: false });
 
     const postRef = R.col("posts").doc();

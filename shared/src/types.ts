@@ -107,6 +107,8 @@ export interface Player {
   netWorthWeekStart: number;
   /** When the player last created a standalone post (post cooldown, §spam). Absent for players who haven't posted. */
   lastPostAt?: number;
+  /** When the player last made a quick trade (Big Screen Mode's cooldown). */
+  lastQuickTradeAt?: number;
   /** Set when the player was deactivated by the bankruptcy rule. Cleared at the next weekly close. */
   bankruptAt?: number;
   /** Discord user ID (a numeric "snowflake") so Discord posts can @mention them. */
@@ -252,6 +254,10 @@ export interface Trade {
   kind?: "openShort" | "closeShort" | "liquidation";
   /** A short buy-back made by forced liquidation, not by the player. */
   forced?: boolean;
+  /** The Big Screen session (party) this trade was made during, quick or not. */
+  bigScreenSessionId?: string;
+  /** Made with the two-button Quick Trade. */
+  quick?: boolean;
   /**
    * @deprecated No longer written (the feed card's sparkline was removed).
    * Kept optional so trades stored before then still type-check.
@@ -383,7 +389,7 @@ export interface PriceAlert {
 export interface AppNotification {
   id: string;
   uid: string;
-  kind: "alert" | "margin";
+  kind: "alert" | "margin" | "registration";
   title: string;
   body: string;
   stockId: string | null;

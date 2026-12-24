@@ -28,6 +28,7 @@ const SERVER_FUNCTIONS = new Set([
   "createAlert", "cancelAlert", "markNotificationsRead", "setDiscordId", "updateConfig", "delistPlayer", "runWeeklyClose",
   "setCloseTime", "renamePlayer", "updateContent", "resetGame", "testDiscord", "sendDiscordDigest", "approvePlayer",
   "addPlayerToServer", "setDiscordWebhook", "archiveServer", "unarchiveServer", "renameServer", "listUnclaimedStock", "unclaimStock",
+  "startBigScreen", "updateBigScreen", "endBigScreen", "quickTrade",
 ]);
 const FN = `http://127.0.0.1:5001/${PROJECT}/europe-west2`;
 const FS_ROOT = `http://127.0.0.1:8180/v1/projects/${PROJECT}/databases/(default)/documents`;

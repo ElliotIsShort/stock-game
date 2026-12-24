@@ -11,8 +11,9 @@ import {
   type Stock,
   type StockPhoto,
 } from "@fsm/shared";
-import { auditEntry, auditRef, db, findStock, gameCall, gameCtx, optString, readConfig, readState, readWorld, reqString } from "./common";
+import { auditEntry, auditRef, db, findStock, gameCall, gameCtx, optString, readConfig, readParty, readState, readWorld, reqString } from "./common";
 import { nameTaken, sizeListing } from "./approval";
+import { addToParty } from "./bigScreen";
 import { backfillTickers } from "./ticker";
 import { enqueueDiscord } from "./discord";
 
@@ -61,6 +62,7 @@ export const listUnclaimedStock = gameCall(async (req) => {
   return db.runTransaction(async (tx) => {
     const cfg = await readConfig(tx, R);
     const { state, exists: stateExists } = await readState(tx, R, now);
+    const party = await readParty(tx, R, now);
     const world = await readWorld(tx, R);
     if (nameTaken(world, displayName)) throw new HttpsError("already-exists", `The name "${displayName}" is already used.`);
     const tickers = assignTickers(world.stocks);
@@ -90,6 +92,7 @@ export const listUnclaimedStock = gameCall(async (req) => {
       ticker,
     };
     tx.set(ref, stock);
+    addToParty(tx, R, party, ref.id, price);
     if (photo !== null) {
       const doc: StockPhoto = { uid: ref.id, dataUrl: photo as string, updatedAt: now };
       tx.set(R.photo(ref.id), doc);

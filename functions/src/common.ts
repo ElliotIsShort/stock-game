@@ -2,7 +2,7 @@ import { initializeApp } from "firebase-admin/app";
 import { setGlobalOptions } from "firebase-functions/v2";
 import { getFirestore, type DocumentReference, type Transaction } from "firebase-admin/firestore";
 import { HttpsError, onCall, type CallableOptions, type CallableRequest } from "firebase-functions/v2/https";
-import { effectiveClosesAt, isServerCode, legacyClosesAt, mergeConfig, seriesDocId, type GameConfig, type GameState, type Holding, type NetWorthHistory, type NetWorthSeries, type Player, type ServerDoc, type Short, type Stock } from "@fsm/shared";
+import { effectiveClosesAt, isServerCode, legacyClosesAt, liveSession, mergeConfig, seriesDocId, type GameConfig, type BigScreenSession, type GameState, type Holding, type NetWorthHistory, type NetWorthSeries, type Player, type ServerDoc, type Short, type Stock } from "@fsm/shared";
 
 /** Change to the region closest to your players (also update web/.env). */
 export const REGION = "europe-west2";
@@ -40,6 +40,7 @@ export function refs(serverId: string) {
     config: () => doc("config/global") as DocumentReference<Partial<GameConfig>>,
     content: () => doc("content/global"),
     state: () => doc("meta/state") as DocumentReference<GameState>,
+    bigScreen: () => doc("meta/bigScreen") as DocumentReference<BigScreenSession>,
     player: (uid: string) => doc(`players/${uid}`) as DocumentReference<Player>,
     stock: (id: string) => doc(`stocks/${id}`) as DocumentReference<Stock>,
     holding: (uid: string, stockId: string) => doc(`holdings/${uid}_${stockId}`) as DocumentReference<Holding>,
@@ -85,6 +86,16 @@ export async function readConfig(tx: Transaction, R: Refs): Promise<GameConfig> 
 export async function readState(tx: Transaction, R: Refs, now: number): Promise<{ state: GameState; exists: boolean }> {
   const snap = await tx.get(R.state());
   return snap.exists ? { state: snap.data()!, exists: true } : { state: initialState(now), exists: false };
+}
+
+/** The Big Screen session if party mode is on in this game right now, else null. One read; do it before any writes. */
+export async function readParty(tx: Transaction, R: Refs, now: number): Promise<BigScreenSession | null> {
+  return liveSession((await tx.get(R.bigScreen())).data(), now);
+}
+
+/** Trading is free while party mode is on. */
+export function tradingFee(cfg: GameConfig, party: BigScreenSession | null): number {
+  return party ? 0 : cfg.tradingFeePct;
 }
 
 // ---------- Maintenance mode (global kill switch) ----------

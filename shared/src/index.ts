@@ -20,3 +20,4 @@ export * from "./netWorthSeries";
 export * from "./margin";
 export * from "./servers";
 export * from "./stocks";
+export * from "./bigScreen";

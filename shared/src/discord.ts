@@ -310,6 +310,27 @@ export function weeklyCloseMessage(r: CloseMessageInput): DiscordMessage {
   };
 }
 
+/** End of a Big Screen session. `text` is the feed post's wording. */
+export function bigScreenRecapMessage(text: string, stocks: { name: string; startPrice: number; endPrice: number; change: number }[]): DiscordMessage {
+  return {
+    title: "🎉 Party results",
+    description: escapeUserText(text, 1000),
+    ...(stocks.length
+      ? { fields: [{ name: "Since the start", value: stocks.map((s) => `${escapeUserText(s.name, 40)}: ${money(s.startPrice)} → ${money(s.endPrice)} (${signedPct(s.change)})`).join("\n") }] }
+      : {}),
+    color: DISCORD_COLOR.award,
+  };
+}
+
+/** Someone signed up from the TV's QR code. Pings only the admins, who approve sign-ups. */
+export function ipoRequestMessage(adminUids: string[], name: string): DiscordMessage {
+  return {
+    ping: `${adminUids.map(mention).join(" ")} ${escapeUserText(name, 40)} is waiting for approval.`,
+    title: `📈 ${escapeUserText(name, 40)} has requested an IPO`,
+    color: DISCORD_COLOR.info,
+  };
+}
+
 /** Every uid referenced by a {@uid} token in the message (to look up Discord IDs at send time). */
 export function mentionUids(msg: DiscordMessage): string[] {
   const text = [msg.ping ?? "", msg.title, msg.description ?? "", ...(msg.fields ?? []).flatMap((f) => [f.name, f.value])].join("\n");

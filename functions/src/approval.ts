@@ -10,6 +10,7 @@ import {
   mean,
   netWorth,
   parseClaimCode,
+  parsePartyCode,
   startingCash,
   type GameConfig,
   type Holding,
@@ -27,6 +28,7 @@ import {
   gameCtx,
   holdingsByUid,
   readConfig,
+  readParty,
   readState,
   readWorld,
   refs,
@@ -37,6 +39,7 @@ import {
   type Refs,
 } from "./common";
 import { FieldValue, type Transaction } from "firebase-admin/firestore";
+import { addToParty, announceIpoRequest, readIpoAudience } from "./bigScreen";
 import { backfillTickers } from "./ticker";
 import { enqueueDiscord } from "./discord";
 
@@ -53,12 +56,15 @@ export const register = gameCall(async (req) => {
   // An invite link's code names an unclaimed stock. It is only a hint for the admin, so a
   // bad or stale code is dropped quietly (and never reveals whether a stock exists).
   const claim = await validClaim(optString(asObject(req.data), "claim", 200));
+  // Likewise the TV's QR code: a sign-up from a party that's on gets announced there.
+  const party = parsePartyCode(optString(asObject(req.data), "party", 200));
   const now = Date.now();
   await db.runTransaction(async (tx) => {
     const regSnap = await tx.get(globalRefs.registration(uid));
     const current = regSnap.data() as Registration | undefined;
     if (current?.status === "pending") throw new HttpsError("already-exists", "Your registration is already pending.");
     if (current?.status === "approved") throw new HttpsError("already-exists", "You're already approved.");
+    const audience = await readIpoAudience(tx, party, now);
     const reg: Registration = {
       uid,
       displayName,
@@ -68,6 +74,7 @@ export const register = gameCall(async (req) => {
       ...(claim ? { claim } : {}),
     };
     tx.set(globalRefs.registration(uid), reg);
+    if (audience) announceIpoRequest(tx, audience, displayName, now);
   });
   return { ok: true };
 });
@@ -138,6 +145,7 @@ async function placePlayer(
   if (existing.exists) throw new HttpsError("already-exists", "Player already exists in that server.");
   const cfg = await readConfig(tx, R);
   const { state, exists: stateExists } = await readState(tx, R, now);
+  const party = await readParty(tx, R, now);
   const world = await readWorld(tx, R);
   const claimed = a.claimStockId ? world.stocks.find((s) => s.id === a.claimStockId) : undefined;
   if (a.claimStockId) {
@@ -204,6 +212,7 @@ async function placePlayer(
     tx.update(R.stock(claimed.id), { ownerId: uid, ticker, tickerChangedAt: FieldValue.delete() });
   } else {
     tx.set(R.stock(uid), stock);
+    addToParty(tx, R, party, uid, price);
   }
   backfillTickers(tx, R, world.stocks.filter((s) => s.id !== claimed?.id), tickers);
   // Lookup cache for the client (membership itself is the player doc above).

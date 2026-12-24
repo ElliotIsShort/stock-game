@@ -81,6 +81,7 @@ everywhere so the same types work on server, client and in stored reports.
 | `schedule.ts` | The close time lives in `meta/state.closesAt`. `advanceClosesAt` (+7 days from the previous close, then whole weeks until it's in the future), `effectiveClosesAt` / `legacyClosesAt` (state from before `closesAt`: next Sunday 20:00 UTC, or a just-missed slot the old cron still owed), `closeTimeError` (admin input: ≥5 minutes ahead, ≤1 year), `nextScheduledClose` (countdown; `due` between `closesAt` and the scheduler running), `formatCloseTime` (Europe/London), `formatCountdown`. |
 | `servers.ts` | Multi-server support: `ServerDoc`/`UserDoc`, the server-code format (`SERVER_CODE_RE` = `^[1-9][0-9]{5}$`, `isServerCode`), `randomServerCode`/`claimServerCode` (generator with collision retry), `serverPaths(serverId)` (every Firestore path of a server), `SERVER_COLLECTIONS`, `resolveServer` (the landing decision: `?s=` → only membership → last-used → picker), `serverUiVisible` (two or more memberships) and `withServer` (adds `?s=` to an href). |
 | `stocks.ts` | Stock ownership: `stockOfPlayer`, `resolveStock` (a stock id **or** an owner's uid), `isUnclaimed`, and invite codes (`claimCode`/`parseClaimCode`, `<serverId>-<stockId>`). See §12. |
+| `bigScreen.ts` | Big Screen Mode (§15): `BigScreenSession`, bounds and `validateBigScreenPatch`, `liveSession` (on right now?), `planQuickTrade` (what one 😀/😡 tap does), `addToShort`/`planCover` (one short per stock, partial buy-backs), party codes, `recapBigScreen`/`bigScreenRecapText`. |
 | `types.ts` | Every Firestore document shape (the data model). |
 
 ### 3.1 The AMM (`amm.ts`)
@@ -216,7 +217,7 @@ Global collections (`registrations`, `admins`, `devlog`, `auditLog`, `users`, `s
 
 | Collection | Doc id | Key fields |
 |---|---|---|
-| `servers/{code}` | 6-digit code | `ServerDoc`: `slug` (= id), `name` (editable; the code never changes), `status` (`active`/`archived`), `createdAt`, `closesAt` (denormalised copy of `meta/state.closesAt`, kept in the same transaction, so the scheduler finds due servers with one query), `hasDiscordWebhook` (the only thing the UI can see about the webhook), optional `maintenance`, optional `migration {source:"legacy", status, completedAt}` on the migrated first server. Readable by that server's members and admins. |
+| `servers/{code}` | 6-digit code | `ServerDoc`: `slug` (= id), `name` (editable; the code never changes), `status` (`active`/`archived`), `createdAt`, `closesAt` (denormalised copy of `meta/state.closesAt`, kept in the same transaction, so the scheduler finds due servers with one query), `hasDiscordWebhook` (the only thing the UI can see about the webhook), optional `maintenance`, optional `bigScreenEndsAt` (present only while a Big Screen session is on: copy of its `endsAt` for the scheduler), optional `migration {source:"legacy", status, completedAt}` on the migrated first server. Readable by that server's members and admins. |
 | `servers/{code}/private/discord` | fixed | `{ webhookUrl }`. **Server-only**: no client can read it, even an admin. Written by `setDiscordWebhook`. |
 | `users/{uid}` | auth uid | `{ serverIds }`: a lookup cache maintained by functions with `arrayUnion`/`arrayRemove`. Membership is *defined* by `servers/{code}/players/{uid}`; rules never trust this. Own doc readable. |
 | `system/maintenance` | fixed | `{ enabled }`, the global kill switch (§11.4). Signed-in users read it (for the banner). |
@@ -228,16 +229,17 @@ Per-server collections:
 | `config/global` | fixed | All of `GameConfig` (see §4.1). Readable by the server's members (and admins). |
 | `content/global` | fixed | `SiteContent` { rules, changelog, updatedAt }. A new server starts with an empty `rules`, shown as the default rules until edited. |
 | `meta/state` | fixed | `GameState`: `currentWeek` (from 1), `prizePool`, `weekFees`, `weekStartedAt`, `lastCloseAt`, `closesAt` (epoch ms the current week closes; admin-set via `setCloseTime`, advanced by whole weeks after each close at/after it; derived once from the old Sunday 20:00 UTC schedule and persisted by `closeScheduler`/`touch` if absent), `avgNetWorth` (set at each close and listing; the Discord "big trade" yardstick). |
-| `players/{uid}` | auth uid | One per (user, server): the same person has a separate player, cash, stock, ticker and display name in each server they belong to. `displayName`, `cash`, `joinWeek`, `isActive`, `isIdle`, `lastActiveAt`, `createdAt`, `startingCash`, `totalAllowances`, `totalBonus`, `netWorthWeekStart`, optional `lastPostAt`, optional `bankruptAt`, optional `discordId` (snowflake, for @mentions; per server, so mentions only resolve in the server that sent them), optional `seenSnapshot` `{at, netWorth, rank, week}` written by `touch` each session, optional `marginWarnedAt` and `marginCall {calledAt, deadline, shortfall, coverCost}` (§3.4). |
+| `meta/bigScreen` | fixed | `BigScreenSession` (§15): `active`, `sessionId`, `startedAt/By`, `endsAt`, `endedAt`/`endReason`, `shownStockIds`, `windowMinutes`, `cooldownSeconds`, `startPrices`, and `recap` once ended. Kept after it ends (the next start overwrites it); absent until the first party. |
+| `players/{uid}` | auth uid | One per (user, server): the same person has a separate player, cash, stock, ticker and display name in each server they belong to. `displayName`, `cash`, `joinWeek`, `isActive`, `isIdle`, `lastActiveAt`, `createdAt`, `startingCash`, `totalAllowances`, `totalBonus`, `netWorthWeekStart`, optional `lastPostAt`, optional `lastQuickTradeAt` (Quick Trade cooldown), optional `bankruptAt`, optional `discordId` (snowflake, for @mentions; per server, so mentions only resolve in the server that sent them), optional `seenSnapshot` `{at, netWorth, rank, week}` written by `touch` each session, optional `marginWarnedAt` and `marginCall {calledAt, deadline, shortfall, coverCost}` (§3.4). |
 | `stocks/{id}` | owner's uid, or a generated id | `ownerId` (**`string \| null`**: null = an unclaimed stock, §12). The id is the owner's uid for stocks listed at approval and a generated id for stocks listed unclaimed; it never changes, so after a claim `id !== ownerId`. **Never assume they are equal**: find a player's stock with `stockOfPlayer`/`findStock`. `price`, `poolCash`, `poolShares`, `k`, `listed`, `listPrice`, `listedAt`, `listedWeek`, `weekOpenPrice`/`weekHigh`/`weekLow`/`weekTradeCount`, optional `delistedAt`, `ticker` (unique within the server, 2–5 letters; absent on pre-ticker stocks until backfilled — always read via `assignTickers`/`tickerOf`), optional `tickerChangedAt`, `allTimeHigh`/`allTimeLow`, `athAnnouncedWeek`/`atlAnnouncedWeek` (all maintained by `priceTick`). Older stocks may still carry a stale `recentPrices` list; the next weekly close deletes it. `lastTrade {by, at, week}` is written by every trade/short/forced sale (`applyPool`) and is what `onStockTraded` keys on. |
 | `holdings/{uid}_{stockId}` | composite | `uid`, `stockId`, `shares`, `updatedAt`, `costBasis` (average cost, fees included), `holdingSince` (first buy, reset by any sell). Flat (not nested) so "all holders of a stock" is one query. Pre-award holdings lack the last two until their next trade or close rebuilds them from trades (`legacyHoldingStats`). |
 | `shorts/{id}` | auto | `ownerId/Name`, `stockId/Name`, `shares`, `status` (open/closed), `openPrice`, `openProceeds`, `openedAt`, `openWeek`, `borrowFeesPaid`, and on close `closePrice`/`closeCost`/`realisedPnl`/`closedAt`/`closeWeek`. |
-| `trades/{id}` | auto | `traderId/Name`, `stockId/Name`, `side`, `cashAmount` (gross), `netCash` (wallet delta, negative for buys), `shares`, `fee`, `priceBefore/After`, `week`, `createdAt`, optional `linkedPostId`, optional `kind` (`openShort`/`closeShort`/`liquidation` = a forced sale, which counts as a sell for positions), optional `forced` (a short buy-back made by forced liquidation), optional deprecated `recentPrices` (only on trades from before the feed sparkline was removed; no longer written). |
+| `trades/{id}` | auto | `traderId/Name`, `stockId/Name`, `side`, `cashAmount` (gross), `netCash` (wallet delta, negative for buys), `shares`, `fee`, `priceBefore/After`, `week`, `createdAt`, optional `linkedPostId`, optional `kind` (`openShort`/`closeShort`/`liquidation` = a forced sale, which counts as a sell for positions), optional `forced` (a short buy-back made by forced liquidation), optional `bigScreenSessionId` (made during that party) and `quick` (made with Quick Trade), optional deprecated `recentPrices` (only on trades from before the feed sparkline was removed; no longer written). |
 | `posts/{id}` | auto | `authorId/Name` ("system"/"Market" for system posts), `taggedStockId/Name`, `text`, `linkedTradeId`, `linkedTradeSummary`, `reactions` (type→uid[]), `reactionCount`, `system`, `week`, `createdAt`. |
 | `photos/{stockId}` | the stock's id | `uid` (the stock id; the field name is historical), `dataUrl`, `updatedAt`. Separate from the stock doc so price ticks don't resend image bytes. |
 | `devlog/{id}` | auto | **Global.** `DevlogEntry`: `title`, `body` (same markup as Rules), `date` (noon UTC of the shown day), `createdAt`, `updatedAt`. Readable by anyone signed in; kept by a reset. |
 | `alerts/{id}` | auto | `PriceAlert`: `uid`, `stockId/Name`, `direction` (above/below), `price`, `discord`, `status` (active/triggered/cancelled), `createdAt`, `triggeredAt/Price`. Owner-only reads. |
-| `notifications/{id}` | auto | `AppNotification`: `uid`, `kind` ("alert" / "margin"), `title`, `body`, `stockId`, optional `link` (e.g. `/portfolio/#margin`), `createdAt`, `read`. Owner-only reads. |
+| `notifications/{id}` | auto | `AppNotification`: `uid`, `kind` ("alert" / "margin" / "registration"), `title`, `body`, `stockId`, optional `link` (e.g. `/portfolio/#margin`), `createdAt`, `read`. Owner-only reads. |
 | `discordOutbox/{id}` | auto | `DiscordOutboxItem`: `priority` (high/normal), `kind`, `message` (`DiscordMessage` with `{@uid}` tokens), `status` (pending → sent/queued/digested/failed/skipped). Server-only. |
 | `discordState/rate` | fixed | `{ windowStart, sent }`: the hourly routine-post counter. Server-only. |
 | `netWorthHistory/{uid}` | auth uid | `points[]` of `{week, t, v}`, one appended per weekly close, capped to 104. Kept as-is for older chart ranges. |
@@ -307,7 +309,7 @@ init, `refs(serverId)` (typed refs for ONE server; `R.col(name)`/`R.doc(path)` f
 
 | Function | File | Access | What it does |
 |---|---|---|---|
-| `register` | approval.ts | signed-in | **Global.** Request to join; writes a pending registration (one per account). No server, no name check, no funds. |
+| `register` | approval.ts | signed-in | **Global.** Request to join; writes a pending registration (one per account). No server, no name check, no funds. An optional `party` code (the TV's QR code) announces it in that party (§15). |
 | `approvePlayer` `{uid, serverId}` | approval.ts | admin | The admin chooses the server. Atomically creates the Player (catch-up `startingCash` from *that server's* week), creates a listed Stock at that server's `listingPrice` with a default ticker unique *within the server*, sizes the pool via `listingPool` (that server's avg net worth incl. the newcomer), backfills legacy tickers, posts a system listing message there, adds the server to `users.serverIds`, audits. The display name must be unique within the server (case-insensitive; checked here, not at registration). Shares one code path (`placePlayer`) with `addPlayerToServer`. Both take an optional **`claimStockId`**: instead of listing a new stock the player takes over that unclaimed stock as it stands (id, price, pool, holders, ticker, photo) and plays under the stock's name; cash and everything else are as for any newcomer, with no back-paid CEO bonus. Without it, a name that matches an unclaimed stock is refused. |
 | `addPlayerToServer` `{uid, serverId, displayName?}` | approval.ts | admin | Adds an already-approved user to another server (separate player, cash, stock, ticker; optional different display name). This is how the owner joins server 2. |
 | `listUnclaimedStock` `{displayName, ticker?, photo?}` | unclaimed.ts | admin | Lists a stock with `ownerId: null` for someone without an account: usual listing price, pool sized from the average net worth (no newcomer), admin-chosen or default ticker, optional photo, listing post + Discord. Name unique among players and unclaimed stocks. |
@@ -320,6 +322,8 @@ init, `refs(serverId)` (typed refs for ONE server; `R.col(name)`/`R.doc(path)` f
 | `rejectPlayer` | approval.ts | admin | **Global.** Marks a registration rejected. |
 | `trade` | trading.ts | player | Buy (spend cash, fee off the top) or sell (shares). Updates wallet + holding, applies the pool, adds fee to prize pool + week fees, writes the Trade and an optional linked Post. |
 | `openShort` / `closeShort` | shorts.ts | player | Open/close a synthetic short; enforces the exposure cap; fee → prize pool. An unaffordable close fails with `failed-precondition` + `details.shortfall` (no settlement). |
+| `startBigScreen` `{shownStockIds?, windowMinutes?, cooldownSeconds?, timeoutHours?}` / `updateBigScreen` / `endBigScreen` | bigScreen.ts | admin | Start, change live, or end a party (§15). Audited. |
+| `quickTrade` `{stockId, direction: "up"\|"down", amount}` | bigScreen.ts | player | One 😀/😡 tap for £`amount`, only while a party is on: up buys back a short or buys, down sells or shorts. Cooldown per player. Returns `{tradeId, kind, shares, cash, priceAfter}`. |
 | `createPost` / `toggleReaction` / `deletePost` | social.ts | player / player / admin | Standalone/tagged/trade-linked posts (cooldown + length limits), toggle a reaction, admin moderation (keeps text in the audit log). |
 | `touch` | recap.ts | player | Once per page load: records activity, silently reactivates idle players (no back-pay), writes `seenSnapshot` (net worth + rank via `computeStandings`), returns the previous snapshot and, after `recapAfterHours`, a `Recap`. |
 | `discordDeliver` | discord.ts | Firestore trigger | On `servers/{serverId}/discordOutbox/{id}` create: marks the item `skipped` if the server is archived, Discord is off, or **that server has no webhook (never another server's)**; `high` posts now; `normal` goes through `rateDecision` (hourly bucket in `discordState/rate`) or is `queued`. Resolves `{@uid}` tokens to `<@discordId>` at send time. |
@@ -334,7 +338,7 @@ init, `refs(serverId)` (typed refs for ONE server; `R.col(name)`/`R.doc(path)` f
 | `delistPlayer` | adminOps.ts | admin | Pays every holder out at the last price, unlists the stock, deactivates the account, system post, audit. |
 | `runWeeklyClose` | adminOps.ts | admin | Manual close via `closeWeek` with an `expectedWeek` guard against double-clicks. Before `closesAt` it leaves `closesAt` unchanged. |
 | `setCloseTime` | closeSchedule.ts | admin | Sets `meta/state.closesAt` (`closeTimeError`: ≥5 min ahead), audits before/after, posts "Week N now closes … UK time (was …)" to the feed and Discord. |
-| `closeScheduler` | closeSchedule.ts | every minute | One query: `servers where status == "active" and closesAt <= now` (1 read when nothing is due). For each due server it calls `closeWeek(R, …)` (`trigger: "schedule"`, `expectedWeek` = the week it read); the transaction re-checks both, so overlapping ticks can't double-close, and other servers are never touched. Persists a legacy-derived `closesAt` if missing. Then a **collection-group** query `players where marginCall.deadline <= now` (1 read when empty; needs the collection-group index override) spanning every server → `forceLiquidate` each in its own server, one transaction per player, skipping archived servers (and the legacy top-level `players`). `retryCount: 0`. ≈2 reads/minute when idle, independent of the number of servers. |
+| `closeScheduler` | closeSchedule.ts | every minute | One query: `servers where status == "active" and closesAt <= now` (1 read when nothing is due). For each due server it calls `closeWeek(R, …)` (`trigger: "schedule"`, `expectedWeek` = the week it read); the transaction re-checks both, so overlapping ticks can't double-close, and other servers are never touched. Persists a legacy-derived `closesAt` if missing. Then a **collection-group** query `players where marginCall.deadline <= now` (1 read when empty; needs the collection-group index override) spanning every server → `forceLiquidate` each in its own server, one transaction per player, skipping archived servers (and the legacy top-level `players`). First, one more query (`servers where bigScreenEndsAt <= now`) ends parties that have run out (`endOverdueParties`). `retryCount: 0`. ≈3 reads/minute when idle, independent of the number of servers. |
 | `setStockPhoto` | photo.ts | player / admin | Set/remove your own avatar (validated); admins may only remove others'. |
 | `renamePlayer` | rename.ts | admin | Renames the player and stock **in that server only** (the account-wide registration is untouched), unique within the server, then rewrites denormalised names across that server's past trades/posts via a bulkWriter. |
 | `updateContent` | content.ts | admin | Patches the Rules markdown on the server's `content/global` (the legacy `changelog` field is still accepted but no longer edited in the UI). |
@@ -347,6 +351,7 @@ init, `refs(serverId)` (typed refs for ONE server; `R.col(name)`/`R.doc(path)` f
 `closeWeek` runs as one Firestore transaction so balances are never half-updated
 and trades can't interleave. Order (design §6):
 
+0. **Party** — if a Big Screen session is on, `closeWeek` ends it first (own transaction, recap dated in the closing week) and the close re-checks, so a week never closes mid-party.
 0. **Guards** — `expectedWeek` match (admin: error; scheduler: quiet skip) and, for the scheduler, `now ≥ closesAt` (re-read inside the transaction). The next `closesAt` is `advanceClosesAt(closesAt, now)` when closing at/after it, else unchanged.
 1. **Idle flagging** — mark players idle per `idleThresholdWeeks`.
 2. **Snapshot** all balances.
@@ -731,3 +736,33 @@ to `gh-pages`. The website waits for the backend. Setup and recovery:
 
 Designed, not built: an admin-run party mode with a live price graph on a TV
 and one-tap "quick trades" on phones. Spec: `docs/BIG_SCREEN_MODE.md`.
+
+---
+
+## 15. Big Screen Mode (party mode)
+
+A session an admin runs at a party: a TV shows live prices, and phones get
+two-button Quick Trade. Spec and reasons: `docs/BIG_SCREEN_MODE.md`.
+**The backend is in place; the admin controls, phone page and TV page follow.**
+
+- **State:** one doc per game, `meta/bigScreen`. Every trade callable reads it in
+  its transaction (`readParty`, one extra read) and passes it down as
+  `TradeCtx.party`. `liveSession` treats a session past `endsAt` as off even
+  before the scheduler has tidied it up.
+- **What it changes:** trading fee 0 (`tradingFee`), trades tagged with
+  `bigScreenSessionId`, routine trade and record posts to Discord skipped
+  (`announceTrade`, `tradeTick`), and `quickTrade` allowed. **Nothing else.** Pools
+  keep their normal depth: changing depth at a constant price creates free
+  money (buy shallow, sell deep), so don't add it.
+- **Shared trade code:** `trade`, `openShort` and `quickTrade` all finish in
+  `settleSpot` (trading.ts) or `settleOpenShort`/`settleCover` (shorts.ts). A
+  zero-fee trade doesn't write `meta/state`, so party trades don't queue on it.
+- **One short per stock:** a quick 😡 adds to the short you already have there.
+  A partial buy-back shrinks it and files the covered part as its own closed
+  short, so realised P/L still adds up.
+- **Ending** (`endParty`): by the admin, at `endsAt` (scheduler), at the weekly
+  close, or on archiving. One transaction writes the recap to the session, the
+  feed and Discord. A reset just deletes the session.
+- **IPO requests:** the TV's QR code carries `?party=<serverId>-<sessionId>`.
+  `register` announces the sign-up only in that party, so nobody sees sign-ups
+  meant for another game.

@@ -1,7 +1,8 @@
 # Big Screen Mode — Design Spec
 
 > **Status:** agreed design, ready to build. Written 2026-12-19, updated
-> 2026-12-22 for PR previews and approval-gated backend deploys (§10).
+> 2026-12-22 for PR previews and approval-gated backend deploys (§10), and
+> 2026-12-24: **drama slider removed**, plus the changes marked † below.
 > **Audience:** the agent implementing it. Read `docs/ARCHITECTURE.md`,
 > `docs/PR_PREVIEWS.md` and `docs/DEPLOYING.md` first; this spec uses their
 > names (`gameCall`, `gameCtx`, `serverPaths`, `quoteBuy`, …).
@@ -16,13 +17,11 @@ At a party the admin puts a **big screen** on the TV: one live line graph of the
 chosen players' share prices, plus a scoreboard, a feed of trade posts and a
 sign-up QR code. While the mode is on, every player's phone gets **Quick Trade**:
 two big buttons per stock, 😀 (buy) and 😡 (sell or short), each trading a
-fixed £ amount the player has chosen. Trading fees are off, and an admin
-**drama slider** makes prices swing harder. When the admin ends the session,
-pools go back to normal depth and a recap goes to the feed and Discord.
+fixed £ amount the player has chosen. Trading fees are off. When the admin ends
+the session, a recap goes to the feed and Discord.
 
 Trades are **real**: they use real cash and holdings and count in the weekly
-game. The only things the mode changes are fees, pool depth, Discord noise and
-the phone UI.
+game. The only things the mode changes are fees, Discord noise and the phone UI.
 
 ## 2. Decisions (from the owner)
 
@@ -30,21 +29,21 @@ the phone UI.
 |---|---|
 | Money | Real cash/holdings/shorts. **Trading fee = 0** for every trade on that server while the mode is on (quick or normal). |
 | Quick amount | Each player sets their own fixed £ amount; every tap trades that amount. |
-| 😡 with no shares | Auto-short the quick amount under the normal short rules (exposure cap, borrow fee, margin). Button greys out at the cap. |
-| Volatility | Admin "drama" slider, changeable live. |
+| 😡 with no shares | Auto-short the quick amount under the normal short rules (exposure cap, borrow fee, margin). Button greys out at the cap. † Repeated taps add to one short per stock. |
+| Volatility † | Normal. Prices move exactly as far as the same trades would on any day, so anything that sinks at a party can be bought back up afterwards for the same money. (The original drama slider made pools shallower. It could sink a stock further than normal trading could lift it, and it created free money: at drama 3, £500 bought just before the end sold for £601 after.) |
 | TV content | Live graph · per-player "since the party started" summary · feed of posts players type with their trades · QR code to sign up. |
 | Y axis | Actual £ price, auto-scaled: a bit below the lowest line and a bit above the highest, animating as lines move. |
 | Who can trade | Every player, any stock, including players not at the party. Quick Trade covers all stocks; on-screen ones come first. Normal trading stays open. |
 | Who is on screen | Admin picks, and can change it live. |
-| Sign-ups | Approval stays manual. The admin is alerted, and the feed shows "Joe Bloggs has requested an IPO". |
+| Sign-ups | Approval stays manual. The admin is alerted, and the feed shows "Joe Bloggs has requested an IPO". † Only for sign-ups from that party's QR code. |
 | Discord | Per-trade posts muted while the mode is on; one recap post when it ends. |
-| Ending | Admin stops it manually; a safety timeout (default 6 h) ends it if forgotten. |
+| Ending | Admin stops it manually; a safety timeout (default 6 h) ends it if forgotten. † It never runs past the weekly close, and the start form says so. |
 | Spam | Admin-set per-player cooldown between quick trades. |
 
 ## 3. Data model
 
 New doc **`servers/{code}/meta/bigScreen`** (add it to `serverPaths`). It's a
-separate doc rather than a field on `meta/state`, so live slider changes don't
+separate doc rather than a field on `meta/state`, so live changes don't
 re-render everything that watches state. Members can read it (same rule as
 `meta/state`). Only functions write it.
 
@@ -54,18 +53,19 @@ interface BigScreenSession {
   sessionId: string;          // new id per session; ties trades/recap together
   startedAt: number;          // epoch ms
   startedBy: string;          // admin uid
-  endsAt: number;             // safety timeout (startedAt + timeoutHours)
+  endsAt: number;             // safety timeout, or the weekly close if sooner
   endedAt?: number;
   shownStockIds: string[];    // stocks on the TV, in legend order
   windowMinutes: number;      // graph's rolling window, default 5
-  drama: number;              // 1 = normal depth … 5 = pools at 1/5 depth
   cooldownSeconds: number;    // per-player gap between quick trades, default 2
   startPrices: Record<string, number>;  // every listed stock's price at start
-  depthFactor: number;        // current pool scale applied (= 1 / drama)
-  reserveCash: number;        // net cash taken out of pools by scaling (for the recap/report)
+  endReason?: "admin" | "timeout" | "weeklyClose" | "archived";
+  recap?: BigScreenRecap;     // written when it ends; the TV's final screen
 }
 ```
 
+- **Server doc:** `bigScreenEndsAt` while a session is on, so the scheduler
+  finds overdue ones with one query.
 - **Trades:** add an optional `bigScreenSessionId` to `Trade` on every trade made
   while the mode is on (quick or normal), plus optional `quick: true` on quick
   trades. The recap and weekly report use these fields; nothing else changes.
@@ -81,35 +81,13 @@ transaction. They also read `meta/bigScreen` (one extra read) and use
 `feePct = session.active ? 0 : cfg.tradingFeePct`. With no fees, the prize pool
 gets nothing from party trades, and that's intended.
 
-### 4.2 Drama slider (pool scaling)
-Price impact depends on pool depth, so drama works by temporarily shrinking
-every listed pool **without changing its price**:
+### 4.2 Pool depth †
+Unchanged. There is no pool scaling, so margin calls, net worth, forced sales
+and the weekly top-up all work as normal during a party.
 
-```
-r  = newFactor / oldFactor          // e.g. drama 1 → 3: r = 1/3
-C' = C × r,  S' = S × r,  k' = C' × S'   // price C/S unchanged
-reserveCash += C − C'
-```
-
-- `startBigScreen` applies `1 / drama`; `setBigScreenDrama` rescales from the
-  current factor; `endBigScreen` scales back to factor 1. All run in one
-  transaction over listed stocks (20 players is well inside transaction limits).
-- The writes **must not** touch `lastTrade` or `price`, so `onStockTraded` and
-  `checkPriceAlerts` don't fire. Add a test for that.
-- Pools also scale for stocks listed mid-session (approval while the mode is on).
-- Rough feel: at drama 1 a £100 trade moves a typical stock about 5% (current
-  sizing). At drama 3 it's about 15%. The admin UI should preview this: "a £20 tap
-  moves an average stock ≈ X%".
-
-**Margin guard:** shallower pools raise the cost of covering shorts and could
-trigger margin calls in the middle of a party. While the mode is on, evaluate
-`marginStatus` against **normal-depth** pools (`C / depthFactor`,
-`S / depthFactor`). Do this in `onStockTraded`'s `reevaluateMargin` and in
-`openShort`'s exposure check. Actual trades still execute on the shallow pools.
-
-**Weekly close and other admin ops:** `closeWeek` (scheduler or manual),
-`resetGame`, `delistPlayer` and `archiveServer` must call `endBigScreen` first
-when a session is active. `topUpPool` must never run on scaled pools.
+`closeWeek` ends an active session first so its recap lands in the right week.
+`archiveServer` ends it too, `resetGame` deletes it, and `delistPlayer` just
+takes that stock off the TV.
 
 ### 4.3 `quickTrade` callable
 `quickTrade { serverId, stockId, direction: "up" | "down", amount }`, where
@@ -120,12 +98,14 @@ when a session is active. `topUpPool` must never run on scaled pools.
    `failed-precondition` and `details.retryInMs`.
 3. Route:
    - **up (😀):** if you have an open short on this stock, buy it back with up to
-     £`amount` (closing the oldest short first, partial if needed). Otherwise buy
+     £`amount` (closing the oldest short first, partial if needed; the covered
+     part is filed as its own closed short). Otherwise buy
      £`amount`. Clamp to cash; refuse if cash < £1.
    - **down (😡):** if you hold shares, sell £`amount` worth (shares =
      `S·X / (C − X)`, the inverse of `quoteSell` with zero fee), or all of them
      if you hold less. If you hold none, open a short with proceeds ≈ £`amount`
-     under the normal cap. Refuse with a clear reason at the cap.
+     under the normal cap, added to the short you already have on this stock if
+     there is one †. Refuse with a clear reason at the cap.
 4. Reuse the existing internals (`quoteBuy`/`quoteSell`/`quoteCloseShort`,
    `applyPool`, `priceTick`, holding/short updates, `announceTrade`) instead of
    copying them. Refactor `trade`/`shorts` into shared transaction helpers if
@@ -142,23 +122,25 @@ high-priority recap message (§4.6).
 ### 4.5 IPO requests (sign-ups during a party)
 There's no phone push in the app today (the service worker only caches). Version 1:
 
-- When `register` runs and any server has an active session, for each such server:
+- † The TV's QR code carries a party code, `?party=<serverId>-<sessionId>`, which the
+  sign-up sends to `register`. Sign-ups don't say which game they're for, so
+  without it someone joining another game would show up on this TV. If the code
+  matches that server's active session:
   - System feed post: **"📈 Joe Bloggs has requested an IPO"** (name only).
   - An `AppNotification` (new `kind: "registration"`, link `/admin/`) for each admin
     who is a member there, so the bell toasts it.
   - A toast on the **TV** (§5.1), so the admin sees it in the room.
-  - Optionally one Discord message that @mentions only the admin (high priority,
-    exempt from the mute).
-- Never post the request in a server without an active session. Players must not
-  learn about other servers.
+  - One Discord message that @mentions only those admins (high priority, exempt
+    from the mute), which is what reaches a phone.
+- No code, a wrong one or a finished party: an ordinary sign-up, no announcement.
 - Out of scope for now: real web push (FCM). It needs a VAPID key, a token store
   and the PWA installed on iPhones. It would be its own feature.
 
 ### 4.6 Ending and recap
 `endBigScreen` (admin) or `closeScheduler` (already runs every minute, so check
 `endsAt` there; **don't add a scheduled job**, because the free tier allows 3)
-does this in order: scale pools back to factor 1, set `active: false, endedAt`,
-then write the recap from `trades where bigScreenSessionId == id`:
+does this in one transaction: set `active: false, endedAt`, and write the recap
+from `trades where bigScreenSessionId == id`:
 
 - each shown stock: start price → end price, % change, high/low of the night
 - biggest riser and faller, most-traded stock, most active trader (tap count),
@@ -188,7 +170,7 @@ Full-screen, dark, large type, nothing to click once it's running.
   standalone posts), newest on top, showing the linked trade summary
   ("😡 Sam sold £20 of Elliot: 'he's been talking about crypto again'").
   Exclude system posts other than IPO requests.
-- **QR code:** links to the site's sign-up (no `?s=`; approval picks the server).
+- **QR code:** links to the site's sign-up with the party code (§4.5; no `?s=`, approval still picks the server).
   Generate it client-side (e.g. the `qrcode` package; the site is a static export).
 - **Toasts:** IPO requests and big moves (a stock ±10% within a minute).
 - **Data:** listen to `stocks` (already loaded), `meta/bigScreen`, and
@@ -198,9 +180,10 @@ Full-screen, dark, large type, nothing to click once it's running.
   Phones don't listen to `trades`, so Firestore reads stay small.
 
 ### 5.2 Admin controls (Admin page → "Big Screen")
-Start form: shown stocks (checkboxes, default every listed stock), drama (1–5),
-cooldown (0–30 s), window (1/5/15 min), safety timeout (1–12 h, default 6). While
-running: edit the shown stocks, drama and cooldown live, "Open TV view", and
+Start form: shown stocks (checkboxes, default every listed stock, or the busiest
+12), cooldown (0–30 s), window (1/5/15 min), safety timeout (1–12 h, default 6;
+say if the weekly close will end it sooner †). While running: edit the shown
+stocks, window and cooldown live, "Open TV view", and
 "End party" (confirm first). Every change is audited (`auditEntry`).
 
 ### 5.3 Phones: Quick Trade
@@ -221,7 +204,6 @@ running: edit the shown stocks, drama and cooldown live, "Open TV view", and
 | Value | Bounds |
 |---|---|
 | quick amount | £1 – £10,000, server clamps to cash |
-| drama | 1 – 5, steps of 0.5 |
 | cooldownSeconds | 0 – 30 |
 | windowMinutes | 1 – 60 |
 | timeout | 1 – 12 hours |
@@ -229,11 +211,11 @@ running: edit the shown stocks, drama and cooldown live, "Open TV view", and
 
 ## 7. Implementation order
 
-1. `shared/`: `BigScreenSession` type, `scalePool`, quick-trade routing helpers
+1. `shared/`: `BigScreenSession` type, quick-trade routing helpers
    (sell-shares-for-£X, short-for-£X), `recapBigScreen`, plus unit tests.
 2. Functions: `meta/bigScreen` path and rules, `startBigScreen` /
-   `updateBigScreen` / `endBigScreen`, fee-off in `trade`/shorts, margin guard,
-   end before weekly close/reset/delist/archive, timeout in `closeScheduler`,
+   `updateBigScreen` / `endBigScreen`, fee-off in `trade`/shorts,
+   end before weekly close/archive, timeout in `closeScheduler`,
    `quickTrade`, Discord mute, IPO feed post and notifications. Integration tests.
 3. Web: admin controls, `/quick/`, the banner, `/bigscreen/`.
 4. Update `ARCHITECTURE.md` (new doc, callables, fields) and add a dev diary entry.
@@ -244,14 +226,13 @@ its own preview (§10).
 
 ## 8. Tests that must exist
 
-- Scaling keeps every price identical, and a full start→end round trip restores
-  depth (apart from trades made in between).
-- Scaling writes never trigger `onStockTraded` or price alerts.
+- Starting and ending a session changes nothing on any stock.
+- Buying at a party and selling afterwards costs the normal fee, never makes money.
 - Fees are 0 during the session and normal straight after.
 - `quickTrade` routing: buy · close short first · partial sell · sell all · short · cap refusal · cooldown refusal · own stock refusal.
-- Margin isn't triggered by drama alone.
-- A weekly close during a session ends it first, and pools are back at normal depth before `topUpPool`.
-- The IPO post only appears in servers with an active session.
+- Repeated 😡 taps leave one short; partial buy-backs add up.
+- A weekly close during a session ends it first.
+- The IPO post only appears in the party whose code the sign-up carried.
 - Recap numbers match a hand-built trade list.
 
 ## 9. Open points (decide during build, low risk)
@@ -301,7 +282,7 @@ PR, he tries the **PR preview**, then merges. Claude never merges.
   moves during testing.
 - Keep `web/src/demo/demo.test.ts` passing, and add a demo test that starts a
   session, makes quick trades (both directions, including auto-short) and ends
-  it, checking prices and pool depth are restored.
+  it, checking money, prices and pools add up.
 
 **Shipping**
 - Merging deploys automatically (`docs/DEPLOYING.md`). This feature changes
@@ -309,5 +290,5 @@ PR, he tries the **PR preview**, then merges. Claude never merges.
   request for the **backend** deploy. The website deploy waits for it, so the
   new UI never goes live before its callables exist.
 - Don't add scheduled functions (free-tier limit); reuse `closeScheduler`.
-- The live game has 5 real players. Anything that touches pools, fees or margin
+- The live game has 5 real players. Anything that touches fees, shorts or trading
   must leave production unchanged when no party is active; tests should prove it.

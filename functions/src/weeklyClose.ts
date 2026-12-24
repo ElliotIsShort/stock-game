@@ -43,6 +43,7 @@ import {
   type WeeklyReport,
 } from "@fsm/shared";
 import { auditEntry, auditRef, db, holdingsByUid, readConfig, readState, readWorld, type Refs } from "./common";
+import { endParty } from "./bigScreen";
 import { enqueueDiscord } from "./discord";
 import { announceMargin, marginPatch } from "./margin";
 
@@ -68,11 +69,23 @@ export type CloseResult =
  *   split prize → store report.
  * Runs as a single Firestore transaction so balances are never half-updated
  * and trades can't interleave with the close.
+ *
+ * A Big Screen session is ended first (its recap belongs to the week it was in).
+ * The transaction checks again, so a week never closes with a party on.
  */
 export async function closeWeek(R: Refs, opts: CloseOptions): Promise<CloseResult> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const res = await closeWeekOnce(R, opts);
+    if (res !== "partyOn") return res;
+    await endParty(R, "weeklyClose", opts.actorId);
+  }
+  throw new HttpsError("aborted", "A party kept starting while the week was closing. Try again.");
+}
+
+async function closeWeekOnce(R: Refs, opts: CloseOptions): Promise<CloseResult | "partyOn"> {
   const now = Date.now();
 
-  return db.runTransaction(async (tx): Promise<CloseResult> => {
+  return db.runTransaction(async (tx): Promise<CloseResult | "partyOn"> => {
     // ---------- Reads ----------
     const cfg = await readConfig(tx, R);
     const { state } = await readState(tx, R, now);
@@ -87,6 +100,7 @@ export async function closeWeek(R: Refs, opts: CloseOptions): Promise<CloseResul
     if (opts.trigger === "schedule" && now < closesAt) {
       return { closed: false, reason: `Not due until ${new Date(closesAt).toISOString()}.` };
     }
+    if ((await tx.get(R.bigScreen())).data()?.active) return "partyOn";
     // A close at or after the due time moves the next one on by whole weeks;
     // an early manual close leaves it where it is (the admin can edit it).
     const nextClosesAt = now >= closesAt ? advanceClosesAt(closesAt, now) : closesAt;

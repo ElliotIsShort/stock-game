@@ -8,6 +8,7 @@ import {
   type ServerDoc,
 } from "@fsm/shared";
 import { asObject, auditEntry, auditRef, db, gameCall, gameCtx, parseServerId, refs, reqString, requireAdmin } from "./common";
+import { endParty } from "./bigScreen";
 
 const MAX_SERVER_NAME = 40;
 
@@ -76,6 +77,7 @@ export const unarchiveServer = gameCall(async (req) => setStatus(req, "active"))
 async function setStatus(req: Parameters<typeof gameCtx>[0], status: "active" | "archived") {
   // readOnly: allowed on archived servers (that's the point of unarchive).
   const { uid: adminId, serverId, R } = await gameCtx(req, { admin: true, readOnly: true });
+  if (status === "archived") await endParty(R, "archived", adminId);
   const now = Date.now();
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(R.server());

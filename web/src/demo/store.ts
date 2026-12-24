@@ -363,6 +363,9 @@ class Store {
   /** Run queued triggers (and any they cause) until none are left. */
   settle(): Promise<void> {
     if (this.draining) return this.draining;
+    // With nothing queued the drain below would finish before `draining` is assigned, leaving it
+    // set for good, and no trigger would ever run again.
+    if (!this.triggerQueue.length) return Promise.resolve();
     this.draining = (async () => {
       try {
         while (this.triggerQueue.length) {

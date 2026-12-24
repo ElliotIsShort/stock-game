@@ -24,6 +24,8 @@ export interface ServerDoc {
   maintenance?: boolean;
   /** Whether a Discord webhook is set (the URL itself is server-only). Maintained by `setDiscordWebhook`. */
   hasDiscordWebhook?: boolean;
+  /** Present while a Big Screen session is on: copy of its `endsAt`, so the scheduler finds overdue ones with one query. */
+  bigScreenEndsAt?: number;
 }
 
 /** `users/{uid}`: a lookup cache maintained by functions. Membership is defined by `servers/{id}/players/{uid}`. */
@@ -70,6 +72,7 @@ export function serverPaths(serverId: string) {
     config: `${root}/config/global`,
     content: `${root}/content/global`,
     state: `${root}/meta/state`,
+    bigScreen: `${root}/meta/bigScreen`,
     players: `${root}/players`,
     player: (uid: string) => `${root}/players/${uid}`,
     stocks: `${root}/stocks`,

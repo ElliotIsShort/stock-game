@@ -3,6 +3,7 @@
 export { register, approvePlayer, addPlayerToServer, rejectPlayer } from "./approval";
 export { createServer, archiveServer, unarchiveServer, renameServer } from "./servers";
 export { trade } from "./trading";
+export { startBigScreen, updateBigScreen, endBigScreen, quickTrade } from "./bigScreen";
 export { createPost, toggleReaction, deletePost } from "./social";
 export { updateConfig, delistPlayer, runWeeklyClose, setMaintenance } from "./adminOps";
 export { setCloseTime, closeScheduler } from "./closeSchedule";

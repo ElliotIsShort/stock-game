@@ -43,6 +43,9 @@ export const resetGame = gameCall({ timeoutSeconds: 540, memory: "512MiB" }, asy
   const playersSnap = await R.col("players").get();
   const wasActive = new Map(playersSnap.docs.map((d) => [d.id, (d.data() as Player).isActive]));
 
+  // A party can't outlive the game it's in (no recap: its trades are about to go).
+  await R.bigScreen().delete();
+
   const deleted: Record<string, number> = {};
   for (const name of WIPED_COLLECTIONS) {
     const ref = R.col(name);
@@ -73,7 +76,7 @@ export const resetGame = gameCall({ timeoutSeconds: 540, memory: "512MiB" }, asy
   }
   const freshState = { ...initialState(now), ...(closesAt !== undefined ? { closesAt } : {}) };
   writer.set(R.state(), freshState);
-  writer.update(R.server(), { closesAt: freshState.closesAt });
+  writer.update(R.server(), { closesAt: freshState.closesAt, bigScreenEndsAt: FieldValue.delete() });
   writer.set(auditRef(), auditEntry(adminId, "resetGame", null, { deleted, requeued, declined }, now, serverId));
   await writer.close();
 

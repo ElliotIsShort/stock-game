@@ -5,6 +5,7 @@ import {
   positionFromTrades,
   priceTick,
   recordMessage,
+  type BigScreenSession,
   type GameConfig,
   type GameState,
   type Holding,
@@ -21,8 +22,21 @@ export function tickerFor(stock: Pick<Stock, "ticker" | "displayName">): string 
 }
 
 /**
+ * `priceTick` for a player's trade. During a party records still count but
+ * aren't announced, so they aren't marked as announced this week either: the
+ * next record after the party can still be news.
+ */
+export function tradeTick(stock: Stock, priceAfter: number, week: number, party: BigScreenSession | null): ReturnType<typeof priceTick> {
+  const tick = priceTick(stock, priceAfter, week);
+  if (!party) return tick;
+  const { allTimeHigh, allTimeLow } = tick.patch;
+  return { patch: { allTimeHigh, allTimeLow }, announceHigh: false, announceLow: false };
+}
+
+/**
  * Discord side effects of one price-moving trade: a "big trade" post, and
- * all-time high/low posts. Call with the result of `priceTick`.
+ * all-time high/low posts. Call with the result of `tradeTick`. Silent during a
+ * party: the recap at the end covers it.
  */
 export function announceTrade(
   tx: Transaction,
@@ -37,11 +51,13 @@ export function announceTrade(
     priceAfter: number;
     postText?: string | null;
     tick: ReturnType<typeof priceTick>;
+    party: BigScreenSession | null;
   },
   state: GameState,
   cfg: GameConfig,
   now: number,
 ): void {
+  if (a.party) return;
   const ticker = tickerFor(a.stock);
   if (isBigTrade(a.cash, state, cfg)) {
     enqueueDiscord(tx, R, "normal", "bigTrade", bigTradeMessage({

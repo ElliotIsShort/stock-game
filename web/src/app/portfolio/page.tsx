@@ -113,11 +113,11 @@ export default function PortfolioPage() {
               <thead>
                 <tr>
                   <th scope="col">Stock</th>
-                  <th scope="col" className="num">Shares</th>
-                  <th scope="col" className="num">Avg cost</th>
-                  <th scope="col" className="num">Price</th>
-                  <th scope="col" className="num">Value</th>
-                  <th scope="col" className="num">Unrealised P/L</th>
+                  <th scope="col" className="num wide-only">Shares</th>
+                  <th scope="col" className="num wide-only">Avg cost</th>
+                  <th scope="col" className="num wide-only">Price</th>
+                  <th scope="col" className="num">Value<span className="phone-only"> &amp; P/L</span></th>
+                  <th scope="col" className="num wide-only">Unrealised P/L</th>
                   <th scope="col"><span className="sr-only">Chart</span></th>
                 </tr>
               </thead>
@@ -148,9 +148,9 @@ export default function PortfolioPage() {
               <thead>
                 <tr>
                   <th scope="col">Stock</th>
-                  <th scope="col" className="num">Shares</th>
-                  <th scope="col" className="num">Opened at</th>
-                  <th scope="col" className="num">Price now</th>
+                  <th scope="col" className="num wide-only">Shares</th>
+                  <th scope="col" className="num wide-only">Opened at</th>
+                  <th scope="col" className="num wide-only">Price now</th>
                   <th scope="col" className="num">P/L if closed</th>
                 </tr>
               </thead>
@@ -165,10 +165,14 @@ export default function PortfolioPage() {
                   }
                   return (
                     <tr key={s.id}>
-                      <th scope="row"><Link href={stockHref(s.stockId)}>{s.stockName}</Link></th>
-                      <td className="num">{shares(s.shares)}</td>
-                      <td className="num">{gbp(s.openPrice)}</td>
-                      <td className="num">{gbp(stock?.price)}</td>
+                      <th scope="row">
+                        <Link href={stockHref(s.stockId)}>{s.stockName}</Link>
+                        <span className="cell-sub">{shares(s.shares)} shares</span>
+                        <span className="cell-sub">Opened {gbp(s.openPrice)} · now {gbp(stock?.price)}</span>
+                      </th>
+                      <td className="num wide-only">{shares(s.shares)}</td>
+                      <td className="num wide-only">{gbp(s.openPrice)}</td>
+                      <td className="num wide-only">{gbp(stock?.price)}</td>
                       <td className={`num ${changeClass(live)}`}>{live >= 0 ? "+" : ""}{gbp(live)}</td>
                     </tr>
                   );
@@ -208,7 +212,7 @@ export default function PortfolioPage() {
         {myTrades.data.length === 0 ? (
           <p className="muted">No trades yet.</p>
         ) : (
-          <ul className="plain">
+          <ul className="plain trade-list">
             {myTrades.data.slice(0, 50).map((t) => (
               <li key={t.id} className="row between">
                 <span>
@@ -285,12 +289,20 @@ function HoldingRow({ stockId, trades }: { stockId: string; trades: Trade[] }) {
   return (
     <>
       <tr>
-        <th scope="row"><Link href={stockHref(s.id)}>{s.displayName}</Link></th>
-        <td className="num">{shares(pos.shares)}</td>
-        <td className="num">{gbp(pos.avgCost)}</td>
-        <td className="num">{gbp(s.price)}</td>
-        <td className="num">{gbp(pos.marketValue)}</td>
-        <td className={`num ${changeClass(pos.unrealised)}`}>
+        <th scope="row">
+          <Link href={stockHref(s.id)}>{s.displayName}</Link>
+          <span className="cell-sub">{shares(pos.shares)} at {gbp(s.price)}</span>
+          <span className="cell-sub">Avg cost {gbp(pos.avgCost)}</span>
+        </th>
+        <td className="num wide-only">{shares(pos.shares)}</td>
+        <td className="num wide-only">{gbp(pos.avgCost)}</td>
+        <td className="num wide-only">{gbp(s.price)}</td>
+        <td className="num">
+          {gbp(pos.marketValue)}
+          <span className={`cell-sub ${changeClass(pos.unrealised)}`}>{pos.unrealised >= 0 ? "+" : ""}{gbp(pos.unrealised)}</span>
+          <span className={`cell-sub ${changeClass(pos.unrealised)}`}>({pct(pos.unrealisedPct)})</span>
+        </td>
+        <td className={`num wide-only ${changeClass(pos.unrealised)}`}>
           {pos.unrealised >= 0 ? "+" : ""}{gbp(pos.unrealised)} <span className="small">({pct(pos.unrealisedPct)})</span>
         </td>
         <td className="num">

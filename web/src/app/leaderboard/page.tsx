@@ -44,9 +44,9 @@ export default function LeaderboardPage() {
               <th scope="col">#</th>
               <th scope="col">Player</th>
               <th scope="col" className="num">Score</th>
-              <th scope="col" className="num">Net worth</th>
+              <th scope="col" className="num wide-only">Net worth</th>
               <th scope="col" className="num">This week</th>
-              <th scope="col" className="num" title="Share of the prize pool if the week closed now">Prize now</th>
+              <th scope="col" className="num wide-only" title="Share of the prize pool if the week closed now">Prize now</th>
             </tr>
           </thead>
           <tbody>
@@ -62,13 +62,17 @@ export default function LeaderboardPage() {
                       <span>
                         <Link href={profileHref(p.uid)}>{p.displayName}</Link>
                         {p.isIdle && <span className="small"> (idle)</span>}
+                        <span className="cell-sub">{gbp(p.netWorth)}</span>
                       </span>
                     </span>
                   </th>
                   <td className="num">{p.score.toFixed(3)}</td>
-                  <td className="num">{gbp(p.netWorth)}</td>
-                  <td className={`num ${changeClass(g)}`}>{pct(g, 2)}</td>
-                  <td className="num">{prize === undefined ? <span className="muted">—</span> : gbp(prize)}</td>
+                  <td className="num wide-only">{gbp(p.netWorth)}</td>
+                  <td className={`num ${changeClass(g)}`}>
+                    {pct(g, 2)}
+                    {prize !== undefined && <span className="cell-sub">wins {gbp(prize)}</span>}
+                  </td>
+                  <td className="num wide-only">{prize === undefined ? <span className="muted">—</span> : gbp(prize)}</td>
                 </tr>
               );
             })}

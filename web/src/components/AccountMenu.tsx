@@ -13,6 +13,7 @@ import { sendPasswordReset } from "@/lib/passwordReset";
 import { useServerDocs } from "@/lib/serverNames";
 import { Avatar } from "./Avatar";
 import { useGame } from "./GameProvider";
+import { CloseTimer } from "./MarketStrip";
 
 const THEMES: { value: ThemePref; label: string; icon: string }[] = [
   { value: "system", label: "Auto", icon: "◐" },
@@ -179,8 +180,8 @@ export function AccountMenu() {
             )}
             {g.state && (
               <>
-                <dt>Week</dt>
-                <dd>{g.state.currentWeek}</dd>
+                <dt>Week {g.state.currentWeek}</dt>
+                <dd><CloseTimer prefix="closes in " /></dd>
               </>
             )}
           </dl>

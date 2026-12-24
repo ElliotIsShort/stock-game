@@ -53,8 +53,8 @@ export default function MarketPage() {
               <th scope="col">Stock</th>
               <th scope="col" className="num">Price</th>
               <th scope="col" className="num">Week</th>
-              <th scope="col" className="num">Trades</th>
-              <th scope="col" className="num">You hold</th>
+              <th scope="col" className="num wide-only">Trades</th>
+              <th scope="col" className="num wide-only">You hold</th>
             </tr>
           </thead>
           <tbody>
@@ -68,13 +68,17 @@ export default function MarketPage() {
                       {s.ownerId !== null && s.ownerId === me?.uid && <span className="muted small"> (you)</span>}
                       {s.ownerId === null && <span className="muted small" title="They haven't joined yet"> · unclaimed</span>}
                       {idle && <span className="muted small"> · idle</span>}
+                      {held > 0 && <span className="cell-sub">Hold {shares(held)} · {gbp(held * s.price)}</span>}
                     </span>
                   </span>
                 </th>
                 <td className="num">{gbp(s.price)}</td>
-                <td className={`num ${changeClass(change)}`}>{pct(change)}</td>
-                <td className="num">{s.weekTradeCount}</td>
-                <td className="num">{held > 0 ? `${shares(held)} (${gbp(held * s.price)})` : "—"}</td>
+                <td className={`num ${changeClass(change)}`}>
+                  {pct(change)}
+                  <span className="cell-sub">{s.weekTradeCount} trade{s.weekTradeCount === 1 ? "" : "s"}</span>
+                </td>
+                <td className="num wide-only">{s.weekTradeCount}</td>
+                <td className="num wide-only">{held > 0 ? `${shares(held)} (${gbp(held * s.price)})` : "—"}</td>
               </tr>
             ))}
           </tbody>

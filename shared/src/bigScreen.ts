@@ -38,6 +38,20 @@ export interface BigScreenSession {
   startPrices: Record<string, number>;
   /** Written when the session ends. */
   recap?: BigScreenRecap;
+  /** Earlier sessions, newest first: the feed collapses each one's quick trades into a single item. */
+  past?: PastParty[];
+}
+
+export interface PastParty {
+  sessionId: string;
+  startedAt: number;
+  endedAt: number;
+}
+
+/** `past` for a new session: the one before it, then what that one remembered. */
+export function pastParties(previous: BigScreenSession | null | undefined): PastParty[] {
+  if (!previous || previous.endedAt === undefined) return previous?.past ?? [];
+  return [{ sessionId: previous.sessionId, startedAt: previous.startedAt, endedAt: previous.endedAt }, ...(previous.past ?? [])].slice(0, 100);
 }
 
 // ---------- Bounds ----------
@@ -166,6 +180,16 @@ export interface QuickInput {
   shortShares: number;
   /** How much more short exposure (£) they may take on: see `shortRoom`. */
   shortRoom: number;
+}
+
+/** What `quickTrade` returns. */
+export interface QuickTradeResult {
+  tradeId: string;
+  kind: Exclude<QuickPlan["kind"], "refused">;
+  shares: number;
+  /** £ that changed hands. */
+  cash: number;
+  priceAfter: number;
 }
 
 /** £ of extra short exposure allowed: the cap (a fraction of cash + holdings) less what's already open. */

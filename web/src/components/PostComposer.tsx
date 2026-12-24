@@ -11,11 +11,14 @@ import { useGame } from "./GameProvider";
 export function PostComposer({
   defaultTag,
   linkedTradeId,
+  onPosted,
   onDone,
   compact,
 }: {
   defaultTag?: string;
   linkedTradeId?: string;
+  /** Called only when something was posted (`onDone` also runs on Cancel). */
+  onPosted?: () => void;
   onDone?: () => void;
   compact?: boolean;
 }) {
@@ -45,6 +48,7 @@ export function PostComposer({
       setText("");
       // Trade-linked posts aren't rate-limited server-side, so only count down standalone posts.
       if (!linkedTradeId) setCooldown(config.postCooldownSeconds);
+      onPosted?.();
       onDone?.();
     } catch (err) {
       setError(errorMessage(err));

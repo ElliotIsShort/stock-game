@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_CONFIG, resolveServer, serverPaths, serverUiVisible, type Landing, type Player, type ServerDoc, type Stock } from "@fsm/shared";
+import { DEFAULT_CONFIG, resolveServer, serverPaths, serverUiVisible, type Landing, type Player, type BigScreenSession, type ServerDoc, type Stock } from "@fsm/shared";
 
 // Rendering needs no real Firebase or router: the data hooks see empty collections.
 vi.mock("@/lib/firebase", () => ({ fb: () => ({ db: {}, auth: {}, functions: {} }), firebaseConfigured: true }));
@@ -31,6 +31,7 @@ import MarketPage from "@/app/market/page";
 import LeaderboardPage from "@/app/leaderboard/page";
 import ReportsPage from "@/app/reports/page";
 import RulesPage from "@/app/rules/page";
+import QuickPage from "@/app/quick/page";
 
 const A = "482915";
 const B = "731064";
@@ -74,7 +75,7 @@ function world(memberships: string[], opts: { requested?: string; isAdmin?: bool
   const game: GameContextValue = {
     configured: true, authLoading: false, user, registration: null, me, isAdmin: opts.isAdmin ?? false, isRealAdmin: opts.isAdmin ?? false,
     previewingAsPlayer: false, setPreviewAsPlayer: () => undefined, isMember: serverId !== null, loadingMembership: false, signOut: async () => undefined,
-    config: DEFAULT_CONFIG,
+    config: DEFAULT_CONFIG, feePct: DEFAULT_CONFIG.tradingFeePct, party: null, lastParty: null,
     state: { currentWeek: 3, prizePool: 12.5, weekFees: 0, weekStartedAt: now, lastCloseAt: null, closesAt: now + 86_400_000 },
     stocks: [bobStock], stockById: new Map([["bob", bobStock]]), players: [meView], playerById: new Map([["me", meView]]),
     holdings: [], myHoldings: [], myShorts: [], stockOf: (id) => (id === "bob" ? bobStock : undefined), myStock: undefined, photoOf: () => undefined, tickerOf: (id) => (id === "bob" ? "BOB" : "ALI"), marketReady: true,
@@ -99,6 +100,7 @@ const PAGES: [string, () => ReactNode][] = [
   ["leaderboard", () => <LeaderboardPage />],
   ["reports", () => <ReportsPage />],
   ["rules", () => <RulesPage />],
+  ["quick", () => <QuickPage />],
 ];
 
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
@@ -112,6 +114,38 @@ function readable(html: string): string {
 }
 // Words players must never meet.
 const FORBIDDEN = /\b(server|servers|group)\b/i;
+
+describe("party mode", () => {
+  const party: BigScreenSession = {
+    active: true, sessionId: "Ab3dEf6hIj9kLm2nOp5q", startedAt: now, startedBy: "boss", endsAt: now + 3_600_000,
+    shownStockIds: ["bob"], windowMinutes: 5, cooldownSeconds: 2, startPrices: { bob: 40 },
+  };
+  const w = world([A]);
+  const on = { ...w, game: { ...w.game, party, lastParty: party, feePct: 0 } };
+
+  it("the banner shows on every page only while a party is on, and stays concealed", () => {
+    const html = render(<Shell><MarketPage /></Shell>, on);
+    expect(html).toContain("Party mode: fees off.");
+    expect(hrefs(html)).toContain("/quick");
+    expect(readable(html)).not.toMatch(FORBIDDEN);
+    expect(render(<Shell><MarketPage /></Shell>, w)).not.toContain("Party mode");
+  });
+
+  it("Quick Trade offers both buttons for someone else's stock, none for your own", () => {
+    const html = render(<QuickPage />, on);
+    expect(html).toContain("Up on Bob: Buy £10");
+    expect(html).toContain("Down on Bob: Short £10");
+    expect(html).toContain("+25.0%"); // £40 at the start, £50 now
+    expect(readable(html)).not.toMatch(FORBIDDEN);
+    const own = render(<QuickPage />, { ...on, game: { ...on.game, myStock: bobStock } });
+    expect(own).toContain("That&#x27;s you");
+    expect(own).not.toContain("Buy £10");
+  });
+
+  it("Quick Trade says so when no party is on", () => {
+    expect(render(<QuickPage />, w)).toContain("Quick Trade only works while a party is on.");
+  });
+});
 
 describe("a player with one membership never sees that servers exist", () => {
   const w = world([A]);

@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { api, errorMessage } from "@/lib/api";
-import { clearClaimCode, pendingClaimCode } from "@/lib/claim";
+import { clearClaimCode, clearPartyCode, pendingClaimCode, pendingPartyCode } from "@/lib/claim";
 import { useGame } from "./GameProvider";
 
 /** Shown to signed-in users who aren't players yet (§4.3). */
@@ -17,8 +17,9 @@ export function RegistrationGate() {
     setBusy(true);
     setError(null);
     try {
-      await api.register(name, pendingClaimCode());
+      await api.register(name, pendingClaimCode(), pendingPartyCode());
       clearClaimCode();
+      clearPartyCode();
     } catch (err) {
       setError(errorMessage(err));
     } finally {

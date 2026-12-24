@@ -90,6 +90,9 @@ export function Shell({ children }: { children: ReactNode }) {
     );
   }
 
+  // The TV gets the whole window: no menus, banners or pop-ups.
+  if (path.startsWith("/bigscreen")) return <>{children}</>;
+
   const nav = g.isAdmin ? [...NAV, ADMIN_NAV] : NAV;
   const me = g.me ? g.playerById.get(g.me.uid) : undefined;
   const current = (href: string) => (path === href || path === href.replace(/\/$/, "") ? "page" : undefined);
@@ -126,6 +129,12 @@ export function Shell({ children }: { children: ReactNode }) {
       </div>
       {maintenanceBanner}
       {previewBanner}
+      {g.party && g.me?.isActive && !path.startsWith("/quick") && (
+        <div className="banner party-banner">
+          <Link href="/quick/"><span aria-hidden="true">🎉</span> Party mode: fees off. <strong>Quick Trade →</strong></Link>
+          {g.isAdmin && <Link href="/admin/#big-screen"><strong>Controls</strong></Link>}
+        </div>
+      )}
       {g.server?.status === "archived" && <div className="banner" role="status">This game has ended. You can look around, but nothing can be changed.</div>}
       {g.me && !g.me.isActive && <div className="banner">Your stock has been delisted. You can browse but not trade.</div>}
       <main className="page">

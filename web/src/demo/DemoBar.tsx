@@ -4,7 +4,9 @@
  * The orange bar on every page of a demo build (PR previews): says it's fake,
  * and lets you switch persona, simulate other players trading, or start over.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { liveSession, partyCode, type BigScreenSession, type QuickTradeResult } from "@fsm/shared";
+import { quickResultText } from "@/lib/quick";
 import { PERSONAS } from "./personas";
 import { getSessionUid } from "./session";
 import { signInAs } from "./fake/auth";
@@ -14,8 +16,58 @@ import { store } from "./store";
 const LABEL = process.env.NEXT_PUBLIC_PREVIEW_LABEL || "local";
 const btn = { fontSize: 12, padding: "1px 6px", margin: 0, width: "auto", minHeight: 0, lineHeight: 1.6 } as const;
 
+/** The game with a party on, if any. */
+function liveParty(): string | null {
+  const now = Date.now();
+  for (const s of store.query({ collection: "servers", filters: [], orders: [] })) {
+    if (liveSession(store.get(`${s.path}/meta/bigScreen`) as BigScreenSession | undefined, now)) return s.path.split("/")[1];
+  }
+  return null;
+}
+
+const REASONS = ["He's on fire tonight", "Worst karaoke of the year", "Bought the last round", "Spilled a drink on the dog", "That dance move was illegal", "Actually good at darts??", "Left the party for a kebab"];
+const GUESTS = ["Joe Bloggs", "Priya Shah", "Tom Baker"];
+
+/** Now and then someone new scans the TV's QR code and signs up. */
+async function guestStep(serverId: string): Promise<string | null> {
+  const session = store.get(`servers/${serverId}/meta/bigScreen`) as unknown as BigScreenSession;
+  const name = GUESTS.find((g) => !store.get(`registrations/demo-guest-${g}`));
+  if (!name) return null;
+  await invoke("register", { displayName: name, party: partyCode(serverId, session.sessionId) }, `demo-guest-${name}`);
+  return `${name} signed up from the QR code`;
+}
+
+/** One random 😀 / 😡 tap at the party. Whoever is still cooling down just misses their turn. */
+async function partyStep(serverId: string): Promise<string | null> {
+  const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
+  const listed = store.query({ collection: `servers/${serverId}/stocks`, filters: [{ field: "listed", op: "==", value: true }], orders: [] });
+  const me = getSessionUid();
+  // Not the persona you're using: their cooldown is yours to spend.
+  const players = store
+    .query({ collection: `servers/${serverId}/players`, filters: [{ field: "isActive", op: "==", value: true }], orders: [] })
+    .filter((p) => p.data.uid !== me);
+  if (!players.length) return null;
+  const p = pick(players);
+  const stocks = listed.filter((s) => s.data.ownerId !== p.data.uid);
+  if (!stocks.length) return null;
+  const s = pick(stocks);
+  // Each stock leans one way for a while, so the graph has a story instead of noise.
+  const lean = Math.sin(Date.now() / 40_000 + s.path.length + String(s.data.displayName).charCodeAt(0));
+  const direction = Math.random() < 0.5 + lean * 0.35 ? "up" : "down";
+  try {
+    if (Math.random() < 0.02) return await guestStep(serverId);
+    const res = await invoke<QuickTradeResult>("quickTrade", { serverId, stockId: s.path.split("/").pop(), direction, amount: pick([5, 10, 25, 50]) }, String(p.data.uid));
+    if (Math.random() < 0.15) await invoke("createPost", { serverId, text: pick(REASONS), linkedTradeId: res.tradeId }, String(p.data.uid));
+    return `${p.data.displayName} ${direction === "up" ? "😀" : "😡"} ${s.data.displayName}: ${quickResultText(res)}`;
+  } catch {
+    return null;
+  }
+}
+
 /** One random trade by a random persona in a random server they play in. */
 async function simulateStep(): Promise<string | null> {
+  const partyServer = liveParty();
+  if (partyServer) return partyStep(partyServer);
   const players = store.query({ collection: "players", group: true, filters: [{ field: "isActive", op: "==", value: true }], orders: [] });
   if (!players.length) return null;
   const p = players[Math.floor(Math.random() * players.length)];
@@ -63,7 +115,7 @@ export default function DemoBar() {
       if (stop) return;
       const what = await simulateStep();
       if (what) setLast(what);
-      if (!stop) timer = setTimeout(run, 3000 + Math.random() * 3000);
+      if (!stop) timer = setTimeout(run, liveParty() ? 700 + Math.random() * 900 : 3000 + Math.random() * 3000);
     };
     let timer = setTimeout(run, 500);
     return () => {
@@ -72,6 +124,15 @@ export default function DemoBar() {
     };
   }, [simulating]);
 
+  // Full-window pages (the TV) start below the bar.
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = bar.current!;
+    const ro = new ResizeObserver(() => document.documentElement.style.setProperty("--demobar-h", `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const switchTo = (next: string) => {
     signInAs(next || null);
     window.location.reload();
@@ -79,6 +140,7 @@ export default function DemoBar() {
 
   return (
     <div
+      ref={bar}
       role="region"
       aria-label="Demo controls"
       style={{
@@ -106,7 +168,7 @@ export default function DemoBar() {
           </option>
         ))}
       </select>
-      <button type="button" onClick={() => setSimulating((s) => !s)} disabled={!loaded} style={btn} title="Other players make random trades every few seconds">
+      <button type="button" onClick={() => setSimulating((s) => !s)} disabled={!loaded} style={btn} title="Other players make random trades every few seconds (faster during a party)">
         {simulating ? "■ Stop" : "▶ Activity"}
       </button>
       <button type="button" onClick={() => resetDemo()} style={btn} title="Throw away changes and rebuild the fake game">

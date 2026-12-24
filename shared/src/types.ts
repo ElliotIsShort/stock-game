@@ -256,7 +256,7 @@ export interface Trade {
   forced?: boolean;
   /** The Big Screen session (party) this trade was made during, quick or not. */
   bigScreenSessionId?: string;
-  /** Made with the two-button Quick Trade. */
+  /** Made with the two-button Quick Trade. Always set (true or false) on trades made during a party, so the feed can query either kind. */
   quick?: boolean;
   /**
    * @deprecated No longer written (the feed card's sparkline was removed).
@@ -291,6 +291,8 @@ export interface Post {
   system: boolean;
   week: number;
   createdAt: number;
+  /** Set on the feed's own posts about a Big Screen session: a sign-up at the party, or its recap. */
+  party?: { sessionId: string; event: "ipo" | "recap" };
 }
 
 /** A single net-worth sample. */

@@ -1,7 +1,7 @@
 "use client";
 
 import { httpsCallable } from "firebase/functions";
-import type { AlertDirection, DevlogEntry, GameConfig, Post, PriceAlert, PrizeWinner, ReactionType, Short, TouchResult, Trade, TradeSide } from "@fsm/shared";
+import type { AlertDirection, BigScreenRecap, BigScreenSession, BigScreenSettings, DevlogEntry, GameConfig, Post, PriceAlert, PrizeWinner, QuickDirection, QuickTradeResult, ReactionType, Short, TouchResult, Trade, TradeSide } from "@fsm/shared";
 import { fb } from "./firebase";
 
 /**
@@ -20,6 +20,7 @@ const SERVER_SCOPED = new Set([
   "createPost", "toggleReaction", "setStockPhoto", "approvePlayer", "addPlayerToServer", "deletePost", "delistPlayer", "updateConfig",
   "runWeeklyClose", "setCloseTime", "resetGame", "updateContent", "renamePlayer", "openShort", "closeShort", "setTicker",
   "setDiscordWebhook", "archiveServer", "unarchiveServer", "renameServer", "listUnclaimedStock", "unclaimStock",
+  "startBigScreen", "updateBigScreen", "endBigScreen", "quickTrade",
 ]);
 
 async function call<Req, Res>(name: string, data: Req, serverId?: string | null): Promise<Res> {
@@ -32,9 +33,12 @@ async function call<Req, Res>(name: string, data: Req, serverId?: string | null)
 
 /** Thin typed wrappers around the Cloud Functions. All balance changes happen server-side. */
 export const api = {
-  /** `claim` is an invite link's code (an unclaimed stock they were invited to take over), if they arrived through one. */
-  register: (displayName: string, claim?: string | null) =>
-    call<{ displayName: string; claim?: string }, { ok: true }>("register", claim ? { displayName, claim } : { displayName }),
+  /**
+   * `claim` is an invite link's code (an unclaimed stock they were invited to take over) and `party` the TV's QR
+   * code (announces the sign-up at that party), if they arrived through one.
+   */
+  register: (displayName: string, claim?: string | null, party?: string | null) =>
+    call<{ displayName: string; claim?: string; party?: string }, { ok: true }>("register", { displayName, ...(claim ? { claim } : {}), ...(party ? { party } : {}) }),
   touch: () => call<object, TouchResult>("touch", {}),
   /** Link your Discord user ID (or null to unlink) so Discord posts can @mention you. */
   setDiscordId: (discordId: string | null) => call<{ discordId: string | null }, { ok: true; discordId: string | null }>("setDiscordId", { discordId }),
@@ -44,6 +48,8 @@ export const api = {
   testDiscord: () => call<object, { ok: boolean; error?: string }>("testDiscord", {}),
   sendDiscordDigest: () => call<object, { sent: number; skipped?: string }>("sendDiscordDigest", {}),
   trade: (req: { stockId: string; side: TradeSide; amount: number; postText?: string }) => call<typeof req, Trade>("trade", req),
+  /** Party mode: one 😀 / 😡 tap for £`amount`. */
+  quickTrade: (req: { stockId: string; direction: QuickDirection; amount: number }) => call<typeof req, QuickTradeResult>("quickTrade", req),
   createPost: (req: { text: string; taggedStockId?: string | null; linkedTradeId?: string | null }) => call<typeof req, Post>("createPost", req),
   toggleReaction: (postId: string, reaction: ReactionType) => call("toggleReaction", { postId, reaction }),
   /**
@@ -58,6 +64,9 @@ export const api = {
   /** Admin: detach a stock from its player. The stock keeps trading unclaimed; the player is deactivated. */
   unclaimStock: (stockId: string) => call<{ stockId: string }, { stockId: string; formerOwnerId: string }>("unclaimStock", { stockId }),
   // Admin
+  startBigScreen: (req: BigScreenSettings & { timeoutHours: number }) => call<typeof req, BigScreenSession>("startBigScreen", req),
+  updateBigScreen: (patch: Partial<BigScreenSettings>) => call<typeof patch, BigScreenSession>("updateBigScreen", patch),
+  endBigScreen: () => call<object, { sessionId: string; recap: BigScreenRecap }>("endBigScreen", {}),
   setMaintenance: (enabled: boolean) => call<{ enabled: boolean }, { enabled: boolean }>("setMaintenance", { enabled }),
   /** Approve a pending registration into a chosen server; `claimStockId` ties them to an unclaimed stock there instead of listing a new one. */
   approvePlayer: (uid: string, serverId: string, claimStockId?: string) =>

@@ -11,6 +11,7 @@ import {
   effectiveClosesAt,
   ipoRequestMessage,
   liveSession,
+  pastParties,
   planQuickTrade,
   recapBigScreen,
   shortRoom,
@@ -24,6 +25,7 @@ import {
   type Player,
   type Post,
   type QuickDirection,
+  type QuickTradeResult,
   type Stock,
   type Trade,
 } from "@fsm/shared";
@@ -43,7 +45,7 @@ import { settleSpot, type TradeCtx } from "./trading";
 /** Too close to the weekly close to be worth starting. */
 const MIN_PARTY_MS = 5 * 60_000;
 
-function systemPost(tx: Transaction, R: Refs, text: string, week: number, now: number): void {
+function partyPost(tx: Transaction, R: Refs, party: NonNullable<Post["party"]>, text: string, week: number, now: number): void {
   const ref = R.col("posts").doc();
   const post: Post = {
     id: ref.id,
@@ -59,6 +61,7 @@ function systemPost(tx: Transaction, R: Refs, text: string, week: number, now: n
     system: true,
     week,
     createdAt: now,
+    party,
   };
   tx.set(ref, post);
 }
@@ -97,6 +100,7 @@ export const startBigScreen = gameCall(async (req) => {
       windowMinutes: patch.value.windowMinutes ?? BIG_SCREEN_BOUNDS.windowMinutes.default,
       cooldownSeconds: patch.value.cooldownSeconds ?? BIG_SCREEN_BOUNDS.cooldownSeconds.default,
       startPrices: Object.fromEntries(stocks.map((s) => [s.id, s.price])),
+      past: pastParties(current),
     };
     tx.set(R.bigScreen(), session);
     tx.update(R.server(), { bigScreenEndsAt: session.endsAt });
@@ -152,7 +156,7 @@ export async function endParty(R: Refs, reason: BigScreenEndReason, actorId: str
     tx.update(R.bigScreen(), { active: false, endedAt: now, endReason: reason, recap });
     tx.update(R.server(), { bigScreenEndsAt: FieldValue.delete() });
     const text = bigScreenRecapText(recap);
-    systemPost(tx, R, `🎉 ${text}`, state.currentWeek, now);
+    partyPost(tx, R, { sessionId: session.sessionId, event: "recap" }, `🎉 ${text}`, state.currentWeek, now);
     enqueueDiscord(tx, R, "high", "bigScreenRecap", bigScreenRecapMessage(text, recap.stocks), now);
     tx.set(
       auditRef(),
@@ -193,6 +197,7 @@ export function removeFromParty(tx: Transaction, R: Refs, party: BigScreenSessio
 
 export interface IpoAudience {
   R: Refs;
+  sessionId: string;
   week: number;
   /** Admins who play in this game. */
   admins: string[];
@@ -210,12 +215,12 @@ export async function readIpoAudience(tx: Transaction, code: { serverId: string;
   const { state } = await readState(tx, R, now);
   const adminIds = (await tx.get(db.collection("admins"))).docs.map((d) => d.id);
   const players = adminIds.length ? await tx.getAll(...adminIds.map((id) => R.player(id))) : [];
-  return { R, week: state.currentWeek, admins: players.filter((p) => p.exists).map((p) => p.id) };
+  return { R, sessionId: session.sessionId, week: state.currentWeek, admins: players.filter((p) => p.exists).map((p) => p.id) };
 }
 
 /** "Joe Bloggs has requested an IPO": in the party's feed, and to its admins by bell and Discord. */
-export function announceIpoRequest(tx: Transaction, { R, week, admins }: IpoAudience, displayName: string, now: number): void {
-  systemPost(tx, R, `📈 ${displayName} has requested an IPO`, week, now);
+export function announceIpoRequest(tx: Transaction, { R, sessionId, week, admins }: IpoAudience, displayName: string, now: number): void {
+  partyPost(tx, R, { sessionId, event: "ipo" }, `📈 ${displayName} has requested an IPO`, week, now);
   for (const uid of admins) {
     const ref = R.col("notifications").doc();
     const note: AppNotification = { id: ref.id, uid, kind: "registration", title: `📈 ${displayName} has requested an IPO`, body: "Approve or reject them on the Admin page.", stockId: null, link: "/admin/", createdAt: now, read: false };
@@ -298,6 +303,7 @@ export const quickTrade = gameCall(async (req) => {
         trade = settleCover(c, mine, plan.shares);
         break;
     }
-    return { tradeId: trade.id, kind: plan.kind, shares: trade.shares, cash: trade.cashAmount, priceAfter: trade.priceAfter };
+    const result: QuickTradeResult = { tradeId: trade.id, kind: plan.kind, shares: trade.shares, cash: trade.cashAmount, priceAfter: trade.priceAfter };
+    return result;
   });
 });

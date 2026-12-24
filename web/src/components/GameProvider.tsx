@@ -7,10 +7,12 @@ import {
   assignTickers,
   computeStandings,
   DEFAULT_CONFIG,
+  liveSession,
   mergeConfig,
   serverPaths,
   stockOfPlayer,
   type AppNotification,
+  type BigScreenSession,
   type Landing,
   type PriceAlert,
   type Recap,
@@ -57,6 +59,12 @@ export interface GameContextValue {
   signOut: () => Promise<void>;
   // Market data (only populated for members)
   config: GameConfig;
+  /** The fee on a trade made right now: the configured one, or 0 while party mode is on. */
+  feePct: number;
+  /** The Big Screen session if party mode is on right now, else null. */
+  party: BigScreenSession | null;
+  /** The latest Big Screen session, even if it's over (it keeps its recap). */
+  lastParty: BigScreenSession | null;
   state: GameState | null;
   stocks: Stock[];
   stockById: Map<string, Stock>;
@@ -178,6 +186,17 @@ export function GameProvider({ children, serverId }: { children: ReactNode; serv
   const stateDoc = useDoc<GameState>(liveDb ? doc(liveDb, paths!.state) : null, [on, serverId]);
   const configDoc = useDoc<Partial<GameConfig>>(liveDb ? doc(liveDb, paths!.config) : null, [on, serverId]);
 
+  // Party mode. The server treats a session as over at `endsAt` even before it's
+  // marked ended, so re-render at that moment to agree with it.
+  const partyDoc = useDoc<BigScreenSession>(liveDb ? doc(liveDb, paths!.bigScreen) : null, [on, serverId]);
+  const partyEndsAt = partyDoc.data?.active ? partyDoc.data.endsAt : null;
+  const [partyClock, setPartyClock] = useState(0);
+  useEffect(() => {
+    if (partyEndsAt === null) return;
+    const id = window.setTimeout(() => setPartyClock(Date.now()), Math.max(0, partyEndsAt - Date.now()) + 50);
+    return () => window.clearTimeout(id);
+  }, [partyEndsAt]);
+
   const notificationsQ = useQuery<AppNotification>(
     liveDb && uid ? query(collection(liveDb, paths!.notifications), where("uid", "==", uid), orderBy("createdAt", "desc"), limit(20)) : null,
     [on, serverId, uid],
@@ -230,7 +249,8 @@ export function GameProvider({ children, serverId }: { children: ReactNode; serv
 
   const value = useMemo<GameContextValue>(() => {
     const stocks = stocksQ.data;
-    const feePct = (configDoc.data ? mergeConfig(configDoc.data) : DEFAULT_CONFIG).tradingFeePct;
+    const config = configDoc.data ? mergeConfig(configDoc.data) : DEFAULT_CONFIG;
+    const party = liveSession(partyDoc.data, Date.now());
     const photoById = new Map(photosQ.data.map((p) => [p.uid, p.dataUrl]));
     const stockById = new Map(stocks.map((s) => [s.id, s]));
     const tickers = assignTickers(stocks);
@@ -238,7 +258,7 @@ export function GameProvider({ children, serverId }: { children: ReactNode; serv
     const byUid = new Map<string, Holding[]>();
     for (const h of holdingsQ.data) byUid.set(h.uid, [...(byUid.get(h.uid) ?? []), h]);
     // Same maths as the server's touch/recap: net worth less open-short liability, then rank.
-    const standings = computeStandings(playersQ.data, stocks, holdingsQ.data, openShortsQ.data, feePct);
+    const standings = computeStandings(playersQ.data, stocks, holdingsQ.data, openShortsQ.data, config.tradingFeePct);
     const players: PlayerView[] = playersQ.data.map((p) => {
       const s = standings.get(p.uid)!;
       return { ...p, netWorth: s.netWorth, holdingsValue: s.holdingsValue, score: s.score, rank: s.rank };
@@ -256,7 +276,10 @@ export function GameProvider({ children, serverId }: { children: ReactNode; serv
       isMember,
       loadingMembership,
       signOut: sv.signOut,
-      config: configDoc.data ? mergeConfig(configDoc.data) : DEFAULT_CONFIG,
+      config,
+      feePct: party ? 0 : config.tradingFeePct,
+      party,
+      lastParty: partyDoc.data,
       state: stateDoc.data,
       stocks,
       stockById,
@@ -285,7 +308,7 @@ export function GameProvider({ children, serverId }: { children: ReactNode; serv
       switchServer: sv.switchServer,
       maintenance: maintenanceDoc.data?.enabled === true,
     };
-  }, [authLoading, user, uid, registration, sv.signOut, serverId, serverDoc.data, paths, sv.showServerUi, sv.memberships, sv.landing, sv.switchServer, meDoc.data, isAdmin, realAdmin, previewing, setPreviewAsPlayer, isMember, loadingMembership, configDoc.data, stateDoc.data, stocksQ.data, playersQ.data, holdingsQ.data, photosQ.data, openShortsQ.data, marketReady, recap, dismissRecap, previousSession, sessionKnown, notificationsQ.data, alertsQ.data, maintenanceDoc.data]);
+  }, [authLoading, user, uid, registration, sv.signOut, serverId, serverDoc.data, paths, sv.showServerUi, sv.memberships, sv.landing, sv.switchServer, meDoc.data, isAdmin, realAdmin, previewing, setPreviewAsPlayer, isMember, loadingMembership, configDoc.data, partyDoc.data, partyClock, stateDoc.data, stocksQ.data, playersQ.data, holdingsQ.data, photosQ.data, openShortsQ.data, marketReady, recap, dismissRecap, previousSession, sessionKnown, notificationsQ.data, alertsQ.data, maintenanceDoc.data]);
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>;
 }

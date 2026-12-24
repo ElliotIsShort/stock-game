@@ -2,14 +2,17 @@
 
 import { useEffect } from "react";
 import { applyTheme, getPrefs, watchSystemTheme } from "@/lib/prefs";
-import { captureClaimCode } from "@/lib/claim";
+import { captureClaimCode, capturePartyCode } from "@/lib/claim";
 
 const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH || "";
 
 /** App-wide browser side effects: keep the theme in sync and register the PWA service worker. */
 export function ClientEffects() {
-  // An invite link's code, kept for the registration form.
-  useEffect(() => captureClaimCode(), []);
+  // An invite link's or party QR code's code, kept for the registration form.
+  useEffect(() => {
+    captureClaimCode();
+    capturePartyCode();
+  }, []);
 
   useEffect(() => {
     applyTheme(getPrefs().theme);

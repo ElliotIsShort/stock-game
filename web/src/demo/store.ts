@@ -251,7 +251,7 @@ function matchPattern(pattern: string[], path: string): Record<string, string> |
 
 const STORAGE_KEY = "demo:store:v1";
 
-class Store {
+export class Store {
   private docs = new Map<string, DocData>();
   private versions = new Map<string, number>();
   private listeners = new Set<() => void>();
@@ -259,6 +259,8 @@ class Store {
   private triggerQueue: { trigger: Trigger; change: Change; params: Record<string, string> }[] = [];
   private draining: Promise<void> | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Documents written here since the last save, which another tab can't know about yet. */
+  private unsaved = new Set<string>();
   /** While true (seeding), triggers wait for an explicit settle() instead of a timer. */
   manualTriggers = false;
   /** Persist to localStorage after writes. */
@@ -331,6 +333,7 @@ class Store {
       if (after === undefined) this.docs.delete(path);
       else this.docs.set(path, after);
       this.versions.set(path, this.version(path) + 1);
+      if (this.persist) this.unsaved.add(path);
       changes.push({ path, before: before && clone(before), after: after && clone(after) });
     }
     this.afterCommit(changes);
@@ -397,6 +400,7 @@ class Store {
   }
 
   save(): void {
+    this.unsaved.clear();
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify([...this.docs]));
     } catch (err) {
@@ -415,6 +419,34 @@ class Store {
     } catch {
       return false;
     }
+  }
+
+  /**
+   * Follow other tabs of the same demo, so a second tab (the TV, another
+   * player) updates live and never saves an old world over a newer one.
+   */
+  followOtherTabs(): void {
+    window.addEventListener("storage", (e) => {
+      if (e.key !== STORAGE_KEY || !e.newValue || !this.persist) return;
+      try {
+        this.receive(JSON.parse(e.newValue) as [string, DocData][]);
+      } catch {
+        /* ignore: the next save will bring a whole world again */
+      }
+    });
+  }
+
+  /** Take over another tab's saved world, keeping whatever this tab hasn't saved yet. Runs no triggers: the other tab did. */
+  receive(entries: [string, DocData][]): void {
+    const next = new Map(entries);
+    for (const path of this.unsaved) {
+      const mine = this.docs.get(path);
+      if (mine) next.set(path, mine);
+      else next.delete(path);
+    }
+    for (const path of new Set([...this.docs.keys(), ...next.keys()])) this.versions.set(path, this.version(path) + 1);
+    this.docs = next;
+    queueMicrotask(() => this.listeners.forEach((l) => l()));
   }
 
   clearSaved(): void {

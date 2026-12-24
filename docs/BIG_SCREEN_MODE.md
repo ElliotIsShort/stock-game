@@ -1,6 +1,6 @@
 # Big Screen Mode — Design Spec
 
-> **Status:** agreed design, ready to build. Written 2026-12-19, updated
+> **Status:** built (`ARCHITECTURE.md` §15). Written 2026-12-19, updated
 > 2026-12-22 for PR previews and approval-gated backend deploys (§10), and
 > 2026-12-24: **drama slider removed**, plus the changes marked † below.
 > **Audience:** the agent implementing it. Read `docs/ARCHITECTURE.md`,
@@ -172,7 +172,8 @@ Full-screen, dark, large type, nothing to click once it's running.
   Exclude system posts other than IPO requests.
 - **QR code:** links to the site's sign-up with the party code (§4.5; no `?s=`, approval still picks the server).
   Generate it client-side (e.g. the `qrcode` package; the site is a static export).
-- **Toasts:** IPO requests and big moves (a stock ±10% within a minute).
+- **Toasts:** IPO requests and big moves (a stock ±5% within a minute †: 10%
+  suited the drama slider, and is rare at normal depth).
 - **Data:** listen to `stocks` (already loaded), `meta/bigScreen`, and
   `trades where createdAt >= max(startedAt, now − windowMinutes)` to draw the
   series. Seed each line from the last price before the window
@@ -238,8 +239,22 @@ its own preview (§10).
 ## 9. Open points (decide during build, low risk)
 
 - Whether the TV view should also work for a non-admin "display" login (for now: admin only).
-- Big-move toast threshold (10% in 60 s proposed).
-- Whether quick trades should show differently in the normal feed (e.g. grouped "Sam 😡 Elliot ×6").
+
+Decided 2026-12-24:
+
+- Big-move toast: 5% in 60 s.
+- Quick trades don't get their own feed items. Each party is **one** feed item,
+  which opens to show them grouped by stock ("Sam 😡 ×6 £60"). A trade someone
+  explains with "Say why?" still shows, as that person's post. Normal trades made during a
+  party show as usual.
+
+### Later ideas (not planned yet)
+
+- A **history page** for past parties: the night in more detail, with its trades,
+  as a timeline or even a newspaper front page. The data is already kept: every
+  trade has its `bigScreenSessionId`, and the session doc lists past parties
+  (`past`). Only the latest party's recap is kept in the session doc; older ones can be
+  worked out again from their trades.
 
 ## 10. Building, previewing and shipping (added 2026-12-22)
 

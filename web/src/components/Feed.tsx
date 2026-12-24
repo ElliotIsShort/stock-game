@@ -10,12 +10,18 @@ import { api, errorMessage } from "@/lib/api";
 import { ago, changeClass, gbp, pct, profileHref, shares, signedGbp, stockHref } from "@/lib/format";
 import { playSound } from "@/lib/sound";
 import { feedCutoff } from "@/lib/pagination";
+import { partySpans, type PartySpan } from "@/lib/partyFeed";
+import { useFeedTrades } from "@/lib/useFeedTrades";
 import { Avatar } from "./Avatar";
 import { useGame, usePaths } from "./GameProvider";
+import { PartyFeedItem } from "./PartyFeedItem";
 import { PostComposer } from "./PostComposer";
 import { SlidePagination } from "./SlidePagination";
 
-type Item = { kind: "trade"; at: number; trade: Trade } | { kind: "post"; at: number; post: Post };
+type Item =
+  | { kind: "trade"; at: number; trade: Trade }
+  | { kind: "post"; at: number; post: Post }
+  | { kind: "party"; at: number; span: PartySpan; text?: string };
 
 /** One chronological feed of trades and posts (§7), paginated. Optionally scoped to one stock. */
 export function Feed({ stockId, pageSize = 15 }: { stockId?: string; pageSize?: number }) {
@@ -41,12 +47,10 @@ function PagedFeed({ stockId, pageSize }: { stockId?: string; pageSize: number }
     setPostLimit((l) => Math.max(l, want));
   }, [want]);
 
-  const tradesQ = useQuery<Trade>(
-    stockId
-      ? query(collection(db, paths.trades), where("stockId", "==", stockId), orderBy("createdAt", "desc"), limit(tradeLimit))
-      : query(collection(db, paths.trades), orderBy("createdAt", "desc"), limit(tradeLimit)),
-    [stockId, tradeLimit],
-  );
+  // Each party's quick trades become one item, so they never bury the posts (or get read to be skipped).
+  const { lastParty } = useGame();
+  const spans = useMemo(() => partySpans(lastParty), [lastParty]);
+  const tradesQ = useFeedTrades(paths.trades, stockId, tradeLimit, spans);
   const postsQ = useQuery<Post>(
     stockId
       ? query(collection(db, paths.posts), where("taggedStockId", "==", stockId), orderBy("createdAt", "desc"), limit(postLimit))
@@ -55,28 +59,31 @@ function PagedFeed({ stockId, pageSize }: { stockId?: string; pageSize: number }
   );
 
   // Compare against the limit each snapshot was fetched with, not a limit we've just raised but not loaded yet.
-  const tradesFetchedWith = useFetchedLimit(tradesQ.data, tradeLimit);
   const postsFetchedWith = useFetchedLimit(postsQ.data, postLimit);
   // A query that hasn't returned anything yet holds the whole feed back (cutoff = ∞).
-  const tradesTruncated = (tradesQ.loading && tradesQ.data.length === 0) || tradesQ.data.length >= tradesFetchedWith;
+  const tradesTruncated = tradesQ.completeTo !== -Infinity;
   const postsTruncated = (postsQ.loading && postsQ.data.length === 0) || postsQ.data.length >= postsFetchedWith;
   const { cutoff, limiting } = feedCutoff([
-    { oldest: tradesQ.data.at(-1)?.createdAt ?? null, truncated: tradesTruncated },
+    { oldest: tradesQ.completeTo, truncated: tradesTruncated },
     { oldest: postsQ.data.at(-1)?.createdAt ?? null, truncated: postsTruncated },
   ]);
 
   // Only the prefix newer than the cutoff is complete; older items may be missing from a truncated query.
   const items = useMemo<Item[]>(() => {
     const postIds = new Set(postsQ.data.map((p) => p.id));
+    const recaps = new Map(postsQ.data.flatMap((p) => (p.party?.event === "recap" ? [[p.party.sessionId, p.text] as const] : [])));
+    const parties = new Set(spans.map((s) => s.sessionId));
     const list: Item[] = [
-      ...postsQ.data.map((post) => ({ kind: "post" as const, at: post.createdAt, post })),
+      // A party that's on stays at the top; afterwards it sits where it ended, with its recap.
+      ...spans.map((span) => ({ kind: "party" as const, at: span.endedAt ?? Infinity, span, text: recaps.get(span.sessionId) })),
+      ...postsQ.data.filter((p) => !(p.party?.event === "recap" && parties.has(p.party.sessionId))).map((post) => ({ kind: "post" as const, at: post.createdAt, post })),
       // A trade with a linked post is shown via the post itself.
-      ...tradesQ.data
+      ...tradesQ.trades
         .filter((t) => !(t.linkedPostId && postIds.has(t.linkedPostId)))
         .map((trade) => ({ kind: "trade" as const, at: trade.createdAt, trade })),
     ];
     return list.filter((it) => it.at >= cutoff).sort((a, b) => b.at - a.at);
-  }, [postsQ.data, tradesQ.data, cutoff]);
+  }, [postsQ.data, tradesQ.trades, spans, cutoff]);
 
   // Not enough complete items for this page + lookahead: extend whichever query is holding the cutoff back.
   const loading = tradesQ.loading || postsQ.loading;
@@ -115,6 +122,8 @@ function PagedFeed({ stockId, pageSize }: { stockId?: string; pageSize: number }
         {visible.map((it) =>
           it.kind === "trade" ? (
             <li key={`t-${it.trade.id}`}><TradeItem trade={it.trade} /></li>
+          ) : it.kind === "party" ? (
+            <li key={`g-${it.span.sessionId}`}><PartyFeedItem span={it.span} text={it.text} stockId={stockId} /></li>
           ) : (
             <li key={`p-${it.post.id}`}><PostItem post={it.post} /></li>
           ),

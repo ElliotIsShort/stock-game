@@ -34,5 +34,6 @@ export const storageKey = {
   recap: (serverId: string, uid: string) => `fsm:recap:${serverId}:${uid}`,
   previous: (serverId: string, uid: string) => `fsm:previous:${serverId}:${uid}`,
   resultsSeen: (serverId: string, uid: string) => `fsm:resultsSeen:${serverId}:${uid}`,
+  quickAmount: (serverId: string) => `fsm:quickAmount:${serverId}`,
   viewAsPlayer: (serverId: string) => `fsm:viewAsPlayer:${serverId}`,
 };

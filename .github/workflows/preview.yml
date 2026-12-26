@@ -1,7 +1,7 @@
 name: PR preview
 
 # Every PR gets a demo build of the site at https://stonker.net/pr-preview/pr-<number>/
-# with fake data and no Firebase (see docs/PR_PREVIEWS.md). The link is commented
+# with fake data, shown only to admins of the live game (see docs/PR_PREVIEWS.md). The link is commented
 # on the PR and updated on each push; the preview is deleted when the PR closes.
 
 on:
@@ -37,6 +37,12 @@ jobs:
           NEXT_PUBLIC_DEMO: "true"
           NEXT_PUBLIC_BASE_PATH: /pr-preview/pr-${{ github.event.number }}
           NEXT_PUBLIC_PREVIEW_LABEL: "PR #${{ github.event.number }}"
+          # Only used to check that the visitor is an admin; the demo itself never touches Firebase.
+          NEXT_PUBLIC_PREVIEW_ADMINS_ONLY: "true"
+          NEXT_PUBLIC_FIREBASE_API_KEY: ${{ vars.NEXT_PUBLIC_FIREBASE_API_KEY }}
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ vars.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_PROJECT_ID }}
+          NEXT_PUBLIC_FIREBASE_APP_ID: ${{ vars.NEXT_PUBLIC_FIREBASE_APP_ID }}
       - run: touch web/out/.nojekyll
         if: github.event.action != 'closed'
       - uses: rossjrw/pr-preview-action@v1

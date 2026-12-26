@@ -28,6 +28,9 @@
       ],
       "@demo-bar": [
         "./src/demo/DemoBar.tsx"
+      ],
+      "@preview-gate": [
+        "./src/demo/PreviewGate.tsx"
       ]
     }
   },

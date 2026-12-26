@@ -11,7 +11,11 @@ const aliases = Object.fromEntries(Object.entries(demoAliases).filter(([k]) => !
 // "@demo-bar" is the orange demo bar in demo builds and an empty component
 // otherwise, so a normal build never even resolves the demo code (it pulls in
 // the Cloud Functions code, which needs Node-only modules).
-const demoBar = demo ? "./src/demo/DemoBar.tsx" : "./src/components/NoDemoBar.tsx";
+// "@preview-gate" (admins only) works the same way.
+const slots: Record<string, string> = {
+  "@demo-bar": demo ? "./src/demo/DemoBar.tsx" : "./src/components/NoDemoBar.tsx",
+  "@preview-gate": demo ? "./src/demo/PreviewGate.tsx" : "./src/components/NoPreviewGate.tsx",
+};
 
 const nextConfig: NextConfig = {
   // GitHub Pages serves static files only: all server logic lives in Cloud Functions.
@@ -22,11 +26,11 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@fsm/shared"],
   turbopack: {
     ...(demo ? { root: path.resolve(__dirname, "..") } : {}),
-    resolveAlias: { "@demo-bar": demoBar, ...(demo ? aliases : {}) },
+    resolveAlias: { ...slots, ...(demo ? aliases : {}) },
   },
   webpack: (config: { resolve: { alias: Record<string, string> } }) => {
     // "$" = exact match, so "firebase-functions" doesn't swallow "firebase-functions/v2/https".
-    const all: Record<string, string> = { "@demo-bar": demoBar, ...(demo ? aliases : {}) };
+    const all: Record<string, string> = { ...slots, ...(demo ? aliases : {}) };
     for (const [k, v] of Object.entries(all)) config.resolve.alias[`${k}$`] = new URL(v, `file://${__dirname}/`).pathname;
     return config;
   },

@@ -2,8 +2,24 @@
 
 Every pull request gets a **demo build** of the site at
 `https://stonker.net/pr-preview/pr-<number>/`, linked in a comment on the PR.
-It runs on fake data, entirely in the browser: no Firebase, no real players,
-nothing it can break. The preview is deleted when the PR is merged or closed.
+It runs on fake data, entirely in the browser: no real players, nothing it can
+break. Only admins can open it. The preview is deleted when the PR is merged or closed.
+
+## Who can see a preview
+
+Only admins of the live game. Previews share the live site's address, so the
+browser already has your stonker.net sign-in: if you're signed in there as an
+admin the preview just opens, otherwise it shows an "Admins only" page.
+Signing in or out on stonker.net in another tab takes effect here too.
+
+`web/src/demo/PreviewGate.tsx` wraps the whole page. It uses the real Firebase
+sign-in and one read of your own `admins/{uid}` doc, and stays shut if it can't
+check. That is the only thing in a preview that touches Firebase. It's switched
+on by `NEXT_PUBLIC_PREVIEW_ADMINS_ONLY` in `preview.yml`, so a local demo is open.
+
+**This hides previews; it doesn't make them secret.** The site is static files
+and this repo is public, so someone determined could still read the code, the PR
+or the built files on GitHub. Never put anything private in a demo.
 
 ## How to use a preview
 

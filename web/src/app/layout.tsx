@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense, type ReactNode } from "react";
+import PreviewGate from "@preview-gate";
 import { ClientEffects } from "@/components/ClientEffects";
 import { DemoBarSlot } from "@/components/DemoBarSlot";
 import { GameRoot } from "@/components/GameRoot";
@@ -35,14 +36,17 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
       <body>
-        <DemoBarSlot />
-        <ClientEffects />
-        {/* useSearchParams (the ?s= server) needs a Suspense boundary in a static export. */}
-        <Suspense fallback={<main className="page"><p className="muted">Loading…</p></main>}>
-          <ServerProvider>
-            <GameRoot>{children}</GameRoot>
-          </ServerProvider>
-        </Suspense>
+        {/* PR previews are admins-only; does nothing in a normal build. */}
+        <PreviewGate>
+          <DemoBarSlot />
+          <ClientEffects />
+          {/* useSearchParams (the ?s= server) needs a Suspense boundary in a static export. */}
+          <Suspense fallback={<main className="page"><p className="muted">Loading…</p></main>}>
+            <ServerProvider>
+              <GameRoot>{children}</GameRoot>
+            </ServerProvider>
+          </Suspense>
+        </PreviewGate>
       </body>
     </html>
   );
